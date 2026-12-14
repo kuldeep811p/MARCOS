@@ -595,7 +595,11 @@ function inlineFormat(text) {
     .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" style="color:var(--amber)">$1</a>');
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, rawUrl) => {
+      if (!/^(https?:\/\/|mailto:)/i.test(rawUrl)) return label;
+      const safeHref = rawUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:var(--amber)">${label}</a>`;
+    });
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -682,7 +686,7 @@ function runCodeBlock(lang, code, outputDiv) {
     lbl.textContent = '▶ html preview';
     const iframe = document.createElement('iframe');
     iframe.className = 'preview-iframe';
-    iframe.sandbox = 'allow-scripts allow-same-origin';
+    iframe.setAttribute('sandbox', 'allow-scripts');
     outputDiv.appendChild(iframe);
     iframe.srcdoc = code;
 
@@ -692,55 +696,61 @@ function runCodeBlock(lang, code, outputDiv) {
     console_div.className = 'console-output';
     outputDiv.appendChild(console_div);
 
-    // capture console
-    const logs = [];
-    const origLog   = console.log;
-    const origError = console.error;
-    const origWarn  = console.warn;
-
-    const cap = (cls) => (...args) => {
-      const line = document.createElement('div');
-      line.className = cls;
-      line.textContent = args.map(a => {
-        try { return typeof a === 'object' ? JSON.stringify(a, null, 2) : String(a); }
-        catch { return String(a); }
-      }).join(' ');
-      console_div.appendChild(line);
-    };
-
-    console.log   = cap('console-log');
-    console.error = cap('console-error');
-    console.warn  = cap('console-warn');
-
-    try {
-      const fn = new Function(code);
-      const result = fn();
-      if (result !== undefined) {
+    // Execute generated code in an opaque-origin iframe, not the app page.
+    const token = Math.random().toString(36).slice(2);
+    const showLines = items => {
+      items.forEach(item => {
         const line = document.createElement('div');
-        line.className = 'console-log';
-        line.textContent = '← ' + (typeof result === 'object' ? JSON.stringify(result, null, 2) : String(result));
+        line.className = item.type === 'error' ? 'console-error' : item.type === 'warn' ? 'console-warn' : 'console-log';
+        line.textContent = item.text;
         console_div.appendChild(line);
-      }
-    } catch(e) {
-      const line = document.createElement('div');
-      line.className = 'console-error';
-      line.textContent = '✖ ' + e.message;
-      console_div.appendChild(line);
-    } finally {
-      console.log   = origLog;
-      console.error = origError;
-      console.warn  = origWarn;
-    }
-
-    if (!console_div.children.length) {
-      console_div.textContent = '(no output)';
-    }
+      });
+      if (!items.length) console_div.textContent = '(no output)';
+    };
+    const runner = document.createElement('iframe');
+    runner.title = 'JavaScript sandbox';
+    runner.setAttribute('sandbox', 'allow-scripts');
+    runner.style.cssText = 'display:none;width:0;height:0;border:0';
+    const serializedCode = JSON.stringify(code).replace(/<\\/script/gi, '<\\\\/script');
+    const serializedToken = JSON.stringify(token);
+    runner.srcdoc = `<!doctype html><meta charset="utf-8"><script>
+      (() => {
+        const token = ${serializedToken}, logs = [];
+        const format = value => {
+          try { if (typeof value === 'string') return value; const json = JSON.stringify(value); return json === undefined ? String(value) : json; }
+          catch (_) { return String(value); }
+        };
+        const capture = type => (...args) => logs.push({type, text:args.map(format).join(' ')});
+        console.log = capture('log'); console.warn = capture('warn'); console.error = capture('error);
+        (async () => {
+          try {
+            const result = await (async () => { ${serializedCode} })();
+            if (result !== undefined) logs.push({type:'log', text:'← ' + format(result)});
+          } catch (error) { logs.push({type:'error', text:'✖ ' + (error?.message || String(error))}); }
+          parent.postMessage({token, logs}, '*');
+        })();
+      })();
+    <\\/script>`;
+    const onSandboxMessage = event => {
+      if (event.source !== runner.contentWindow || event.data?.token !== token) return;
+      window.removeEventListener('message', onSandboxMessage);
+      clearTimeout(sandboxTimeout);
+      showLines(Array.isArray(event.data.logs) ? event.data.logs : []);
+      runner.remove();
+    };
+    window.addEventListener('message', onSandboxMessage);
+    const sandboxTimeout = setTimeout(() => {
+      window.removeEventListener('message', onSandboxMessage);
+      showLines([{type:'error', text:'Execution timed out after 8 seconds.'}]);
+      runner.remove();
+    }, 8000);
+    document.body.appendChild(runner);
 
   } else if (L === 'css') {
     lbl.textContent = '▶ css preview';
     const iframe = document.createElement('iframe');
     iframe.className = 'preview-iframe';
-    iframe.sandbox = 'allow-scripts allow-same-origin';
+    iframe.setAttribute('sandbox', '');
     outputDiv.appendChild(iframe);
     iframe.srcdoc = `<html><head><style>${code}</style></head><body><div class="box">CSS Preview — add HTML elements here to see styles applied</div></body></html>`;
 
@@ -776,10 +786,10 @@ document.getElementById('copyAllBtn').addEventListener('click', () => {
    GEMINI API
 ════════════════════════════════════════════════════════════ */
 async function callGemini(model, apiKey, temperature, parts) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       contents: [{ role: 'user', parts }],
       generationConfig: { temperature: parseFloat(temperature) }
@@ -838,7 +848,9 @@ document.getElementById('runFile').addEventListener('click', async () => {
       if (mime.startsWith('image/') || mime === 'application/pdf') {
         parts.push({ inlineData: { mimeType: mime, data: b64 } });
       } else {
-        parts.push({ text: `[File: ${file.name}]\n${atob(b64)}` });
+        const bytes = Uint8Array.from(atob(b64), char => char.charCodeAt(0));
+        const decodedText = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+        parts.push({ text: `[File: ${file.name}]\n${decodedText}` });
       }
     }
     if (prompt) parts.push({ text: prompt });

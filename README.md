@@ -31,4 +31,7 @@ To run **marcos** locally, follow these simple steps:
 
 1. **Clone the Repository:**
    ```bash
-   git clone(https://github.com/kuldeep811p/MARCOS)
+   git clone https://github.com/kuldeep811p/MARCOS.git
+
+
+> **API key safety:** MARCOS sends the Gemini API key in the `x-goog-api-key` request header rather than the URL. Because this is a browser-only app, the key is still accessible to the person using the browser and may be visible in developer tools. Do not deploy this version as a shared public service with a private key; use a server-side proxy with authentication and rate limits for public deployments.
