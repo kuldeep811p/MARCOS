@@ -1,6 +1,6 @@
 # MARCOS — Multimodal AI Research & Creative OS
 
-**marcos** is an intelligent, context-aware AI assistant and research operating system powered by the **Google Gemini API**. It provides a centralized, friction-free workspace where users can ask complex questions, analyze multi-format data, extract insights from documents, and run generated Python code structures seamlessly.
+**marcos** is an intelligent, context-aware AI assistant and research operating system powered by the **Google Gemini API**. It provides a browser-based workspace for experimenting with prompts, supported file inputs, and structured AI-generated responses, including code-generation workflows.
 
 🚀 **Live Demo:** [Try MARCOS](https://marcos-aub9ibee7-kuldeep-parmar-s-projects.vercel.app/)
 
