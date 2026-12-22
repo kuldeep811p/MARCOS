@@ -5,7 +5,6 @@
 🚀 **Live Demo:** [Try MARCOS](https://marcos-aub9ibee7-kuldeep-parmar-s-projects.vercel.app/)
 
 ---
-
 ## 🚀 Features
 
 * **Multimodal Inputs:** Seamlessly process complex text prompts, files, images, and structured documents side-by-side.
