@@ -877,6 +877,8 @@ function startNewConversation() {
   currentConversationId = null;
   document.getElementById('textPrompt').value = '';
   document.getElementById('filePrompt').value = '';
+  document.getElementById('fileInput').value = '';
+  document.getElementById('filename').textContent = '';
   hideStatus();
   hideResponse();
   renderHistory();
