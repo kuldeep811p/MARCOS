@@ -894,7 +894,7 @@ function addConversationTurn(userText, assistantText) {
 }
 function buildGeminiHistory() {
   const chat = currentConversation();
-  return chat ? chat.messages.map(m => ({ role: m.role, parts: [{ text: m.content }] })) : [];
+  return chat ? chat.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) : [];
 }
 document.getElementById('newChatBtn').addEventListener('click', startNewConversation);
 loadConversations();
