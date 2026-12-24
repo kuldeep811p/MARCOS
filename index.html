@@ -78,6 +78,25 @@ input[type="range"]::-webkit-slider-thumb:hover { transform:scale(1.3); }
 
 .sidebar-footer { margin-top:auto; font-family:var(--mono); font-size:.6rem; color:#2e2c28; letter-spacing:.1em; line-height:1.8; }
 
+/* ── Conversation workspace ───────────────────────────────────────── */
+.chat-nav { gap: .8rem; }
+.new-chat-btn { width:100%; padding:.7rem .8rem; border:1px solid #514638; border-radius:4px; background:#24211b; color:var(--paper); font-family:var(--mono); font-size:.72rem; letter-spacing:.06em; text-align:left; cursor:pointer; transition:background .2s,border-color .2s; }
+.new-chat-btn:hover { background:#302a20; border-color:var(--amber); }
+.history-list { display:flex; flex-direction:column; gap:.35rem; max-height:240px; overflow:auto; }
+.history-item { width:100%; padding:.55rem .65rem; border:1px solid transparent; border-radius:3px; background:transparent; color:#aaa49b; font-family:var(--mono); font-size:.66rem; line-height:1.45; text-align:left; cursor:pointer; overflow:hidden; text-overflow:ellipsis; }
+.history-item:hover { background:#1a1916; color:var(--paper); }
+.history-item.active { border-color:#554323; background:#211d15; color:var(--amber); }
+.history-empty { color:#5a5650; font-family:var(--mono); font-size:.65rem; line-height:1.6; }
+.history-note { color:#5a5650; font-family:var(--mono); font-size:.57rem; line-height:1.6; }
+.conversation-thread { display:flex; flex-direction:column; gap:1.2rem; }
+.chat-message { max-width:900px; width:100%; border:1px solid var(--rule); border-radius:6px; padding:1rem 1.2rem; }
+.chat-message.user { align-self:flex-end; max-width:82%; background:#e8e0d1; border-color:#d4c9b5; }
+.chat-message.assistant { align-self:flex-start; background:#f7f3ec; }
+.chat-message-label { margin-bottom:.55rem; font-family:var(--mono); font-size:.62rem; letter-spacing:.15em; text-transform:uppercase; color:var(--dim); }
+.chat-message.user .chat-message-content { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.96rem; line-height:1.65; }
+.chat-message.assistant .response-body { padding:0; display:flex; flex-direction:column; gap:1rem; }
+@media (max-width:720px) { .history-list { max-height:150px; } .chat-message.user { max-width:100%; } }
+
 /* ── Main ──────────────────────────────────────────────────────────── */
 .main { display:flex; flex-direction:column; animation: fadeUp .6s .1s cubic-bezier(.22,1,.36,1) both; }
 @keyframes fadeUp { from { transform:translateY(18px); opacity:0; } to { transform:translateY(0); opacity:1; } }
@@ -298,6 +317,12 @@ pre code {
   <div>
     <div class="sidebar-logo">marcos<span>Multimodal AI OS</span></div>
   </div>
+  <div class="sidebar-section chat-nav">
+    <button class="new-chat-btn" id="newChatBtn" type="button">＋ New conversation</button>
+    <div class="sidebar-label">Recent conversations</div>
+    <div class="history-list" id="historyList" aria-live="polite"></div>
+    <p class="history-note">Conversations are saved only in this browser. API keys are never saved.</p>
+  </div>
   <div class="sidebar-section">
     <div class="sidebar-label">Gemini API Key</div>
     <input type="password" id="apiKey" placeholder="AIza···" autocomplete="off" />
@@ -490,9 +515,9 @@ function highlight(code, lang) {
 ════════════════════════════════════════════════════════════ */
 let rawResponseText = '';
 
-function renderMarkdown(md) {
+function renderMarkdown(md, targetContainer = document.getElementById('responseBody')) {
   rawResponseText = md;
-  const container = document.getElementById('responseBody');
+  const container = targetContainer;
   container.innerHTML = '';
 
   // Split into blocks by fenced code or blank lines
@@ -766,11 +791,121 @@ function runCodeBlock(lang, code, outputDiv) {
 /* ════════════════════════════════════════════════════════════
    SHOW / HIDE RESPONSE
 ════════════════════════════════════════════════════════════ */
-function showResponse(md) {
+/* ════════════════════════════════════════════════════════════
+   CHAT WORKSPACE + LOCAL CONVERSATION HISTORY
+════════════════════════════════════════════════════════════ */
+const HISTORY_KEY = 'marcos.conversations.v1';
+const MAX_CONVERSATIONS = 20;
+let conversations = [];
+let currentConversationId = null;
+
+function loadConversations() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    conversations = Array.isArray(parsed) ? parsed.filter(c => c && c.id && Array.isArray(c.messages)) : [];
+  } catch (_) { conversations = []; }
+  conversations = conversations.slice(0, MAX_CONVERSATIONS);
+}
+function saveConversations() {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(conversations.slice(0, MAX_CONVERSATIONS))); }
+  catch (_) { showStatus('Browser storage is full. Older conversations may not be saved.', 'warning'); }
+}
+function currentConversation() { return conversations.find(c => c.id === currentConversationId) || null; }
+function ensureConversation(firstPrompt = 'New conversation') {
+  let chat = currentConversation();
+  if (!chat) {
+    chat = { id: String(Date.now()) + Math.random().toString(36).slice(2,7), title: firstPrompt.trim().slice(0,42) || 'New conversation', updatedAt: Date.now(), messages: [] };
+    conversations.unshift(chat);
+    currentConversationId = chat.id;
+  }
+  return chat;
+}
+function renderHistory() {
+  const list = document.getElementById('historyList');
+  if (!list) return;
+  list.innerHTML = '';
+  if (!conversations.length) {
+    const empty = document.createElement('div');
+    empty.className = 'history-empty';
+    empty.textContent = 'Your conversations will appear here.';
+    list.appendChild(empty);
+    return;
+  }
+  conversations.forEach(chat => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'history-item' + (chat.id === currentConversationId ? ' active' : '');
+    item.textContent = chat.title || 'Untitled conversation';
+    item.title = item.textContent;
+    item.addEventListener('click', () => openConversation(chat.id));
+    list.appendChild(item);
+  });
+}
+function renderConversation() {
   const wrap = document.getElementById('responseWrap');
-  renderMarkdown(md);
+  const thread = document.getElementById('responseBody');
+  const chat = currentConversation();
+  if (!chat || !chat.messages.length) { thread.innerHTML = ''; wrap.classList.remove('visible'); return; }
+  thread.innerHTML = '';
+  chat.messages.forEach(message => {
+    const card = document.createElement('article');
+    card.className = 'chat-message ' + (message.role === 'user' ? 'user' : 'assistant');
+    const label = document.createElement('div');
+    label.className = 'chat-message-label';
+    label.textContent = message.role === 'user' ? 'You' : 'MARCOS';
+    card.appendChild(label);
+    const content = document.createElement('div');
+    if (message.role === 'user') {
+      content.className = 'chat-message-content';
+      content.textContent = message.content;
+    } else {
+      content.className = 'response-body';
+      renderMarkdown(message.content, content);
+    }
+    card.appendChild(content);
+    thread.appendChild(card);
+  });
   wrap.classList.add('visible');
-  wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function openConversation(id) {
+  currentConversationId = id;
+  hideStatus();
+  renderHistory();
+  renderConversation();
+}
+function startNewConversation() {
+  currentConversationId = null;
+  document.getElementById('textPrompt').value = '';
+  document.getElementById('filePrompt').value = '';
+  hideStatus();
+  hideResponse();
+  renderHistory();
+  document.getElementById('textPrompt').focus();
+}
+function addConversationTurn(userText, assistantText) {
+  const chat = ensureConversation(userText);
+  chat.messages.push({ role: 'user', content: userText });
+  chat.messages.push({ role: 'assistant', content: assistantText });
+  chat.updatedAt = Date.now();
+  conversations = [chat, ...conversations.filter(c => c.id !== chat.id)].slice(0, MAX_CONVERSATIONS);
+  saveConversations();
+  renderHistory();
+  renderConversation();
+}
+function buildGeminiHistory() {
+  const chat = currentConversation();
+  return chat ? chat.messages.map(m => ({ role: m.role, parts: [{ text: m.content }] })) : [];
+}
+document.getElementById('newChatBtn').addEventListener('click', startNewConversation);
+loadConversations();
+renderHistory();
+
+/* ════════════════════════════════════════════════════════════
+   SHOW / HIDE RESPONSE
+════════════════════════════════════════════════════════════ */
+function showResponse(md, userText) {
+  addConversationTurn(userText, md);
+  document.getElementById('responseWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /* copy-all */
@@ -785,13 +920,13 @@ document.getElementById('copyAllBtn').addEventListener('click', () => {
 /* ════════════════════════════════════════════════════════════
    GEMINI API
 ════════════════════════════════════════════════════════════ */
-async function callGemini(model, apiKey, temperature, parts) {
+async function callGemini(model, apiKey, temperature, parts, history = []) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
-      contents: [{ role: 'user', parts }],
+      contents: [...history, { role: 'user', parts }],
       generationConfig: { temperature: parseFloat(temperature) }
     })
   });
@@ -823,8 +958,8 @@ document.getElementById('runText').addEventListener('click', async () => {
   if (!prompt) return showStatus('⚠ Enter a prompt before running.', 'warning');
   setLoading('runText','spinText', true);
   try {
-    const result = await callGemini(model, apiKey, temp, [{ text: prompt }]);
-    showResponse(result);
+    const result = await callGemini(model, apiKey, temp, [{ text: prompt }], buildGeminiHistory());
+    showResponse(result, prompt);
   } catch(e) { showStatus('✖ ' + e.message); }
   finally { setLoading('runText','spinText', false); }
 });
@@ -854,8 +989,9 @@ document.getElementById('runFile').addEventListener('click', async () => {
       }
     }
     if (prompt) parts.push({ text: prompt });
-    const result = await callGemini(model, apiKey, temp, parts);
-    showResponse(result);
+    const userText = [file ? '[Attached file: ' + file.name + ']' : '', prompt].filter(Boolean).join('\n');
+    const result = await callGemini(model, apiKey, temp, parts, buildGeminiHistory());
+    showResponse(result, userText);
   } catch(e) { showStatus('✖ ' + e.message); }
   finally { setLoading('runFile','spinFile', false); }
 });
