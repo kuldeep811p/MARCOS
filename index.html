@@ -738,7 +738,7 @@ function runCodeBlock(lang, code, outputDiv) {
           catch (_) { return String(value); }
         };
         const capture = type => (...args) => logs.push({type, text:args.map(format).join(' ')});
-        console.log = capture('log'); console.warn = capture('warn'); console.error = capture('error);
+        console.log = capture('log'); console.warn = capture('warn'); console.error = capture('error');
         (async () => {
           try {
             const result = await (async () => { ${serializedCode} })();
