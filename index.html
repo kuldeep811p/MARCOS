@@ -760,11 +760,94 @@ function runCodeBlock(lang, code, outputDiv) {
     iframe.srcdoc = `<html><head><style>${code}</style></head><body><div class="box">CSS Preview — add HTML elements here to see styles applied</div></body></html>`;
 
   } else if (L === 'python' || L === 'py') {
-    lbl.textContent = '▶ python note';
-    const note = document.createElement('div');
-    note.className = 'console-output';
-    note.innerHTML = '<span class="console-warn">⚠ Python runs server-side. Copy this code and run it in your local environment or a service like <a href="https://repl.it" target="_blank" style="color:var(--amber)">repl.it</a>.</span>';
-    outputDiv.appendChild(note);
+    lbl.textContent = '▶ Python output (runs in your browser)';
+    const consoleDiv = document.createElement('div');
+    consoleDiv.className = 'console-output';
+    consoleDiv.textContent = 'Loading Python runtime…';
+    outputDiv.appendChild(consoleDiv);
+
+    const workerSource = `
+      let pyodide;
+      self.onmessage = async (event) => {
+        const code = event.data.code;
+        try {
+          if (!pyodide) {
+            importScripts('https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js');
+            pyodide = await loadPyodide();
+          }
+          const lines = [];
+          const add = (kind, text) => {
+            const value = String(text);
+            lines.push({ type: kind, text: value.slice(0, 4000) });
+          };
+          pyodide.setStdout({ batched: text => add('log', text) });
+          pyodide.setStderr({ batched: text => add('error', text) });
+          await pyodide.runPythonAsync(code);
+          self.postMessage({ ok: true, lines });
+        } catch (error) {
+          self.postMessage({ ok: false, error: error && error.message ? error.message : String(error) });
+        }
+      };
+    `;
+    const blobUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
+    const worker = new Worker(blobUrl);
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      worker.terminate();
+      URL.revokeObjectURL(blobUrl);
+    };
+    const timeout = setTimeout(() => {
+      finish();
+      consoleDiv.innerHTML = '';
+      const line = document.createElement('div');
+      line.className = 'console-error';
+      line.textContent = 'Execution timed out after 20 seconds. Try a smaller program.';
+      consoleDiv.appendChild(line);
+    }, 20000);
+    worker.onmessage = event => {
+      if (finished) return;
+      clearTimeout(timeout);
+      finish();
+      consoleDiv.innerHTML = '';
+      const result = event.data || {};
+      if (!result.ok) {
+        const line = document.createElement('div');
+        line.className = 'console-error';
+        line.textContent = 'Python error: ' + (result.error || 'Unknown execution error');
+        consoleDiv.appendChild(line);
+        return;
+      }
+      const lines = Array.isArray(result.lines) ? result.lines : [];
+      if (!lines.length) {
+        consoleDiv.textContent = '(Program finished with no output)';
+        return;
+      }
+      lines.slice(0, 100).forEach(item => {
+        const line = document.createElement('div');
+        line.className = item.type === 'error' ? 'console-error' : 'console-log';
+        line.textContent = item.text;
+        consoleDiv.appendChild(line);
+      });
+      if (lines.length > 100) {
+        const note = document.createElement('div');
+        note.className = 'console-warn';
+        note.textContent = 'Output shortened to the first 100 lines.';
+        consoleDiv.appendChild(note);
+      }
+    };
+    worker.onerror = event => {
+      if (finished) return;
+      clearTimeout(timeout);
+      finish();
+      consoleDiv.innerHTML = '';
+      const line = document.createElement('div');
+      line.className = 'console-error';
+      line.textContent = 'Python runtime could not start: ' + (event.message || 'Please check your internet connection and try again.');
+      consoleDiv.appendChild(line);
+    };
+    worker.postMessage({ code });
   }
 }
 
