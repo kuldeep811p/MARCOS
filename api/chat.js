@@ -23,6 +23,10 @@ function isValidPart(part) {
   );
 }
 
+function wait(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -72,26 +76,39 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const upstream = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
-        body: JSON.stringify({
-          contents,
-          generationConfig: { maxOutputTokens: 2048 }
-        })
-      }
-    );
-    const result = await upstream.json().catch(() => ({}));
+    let upstream;
+    let result = {};
+
+    // Gemini can briefly return 5xx errors when a model is under heavy demand.
+    // Retry those transient failures, but do not retry quota/rate-limit (429) errors.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      upstream = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          },
+          body: JSON.stringify({
+            contents,
+            generationConfig: { maxOutputTokens: 2048 }
+          })
+        }
+      );
+
+      result = await upstream.json().catch(() => ({}));
+      const isTransientFailure = [500, 502, 503, 504].includes(upstream.status);
+      if (upstream.ok || !isTransientFailure || attempt === 2) break;
+      await wait(700 * (attempt + 1));
+    }
+
     if (!upstream.ok) {
       const message = result?.error?.message || "The AI provider could not complete this request.";
       const status = upstream.status === 429 ? 429 : 502;
       return send(res, status, { error: message });
     }
+
     const text = result.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("") || "";
     if (!text) return send(res, 502, { error: "The AI provider returned an empty response. Please try again." });
     return send(res, 200, { text });
