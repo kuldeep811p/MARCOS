@@ -1,5 +1,5 @@
 // Public MARCOS chat endpoint. The Gemini key stays on the server.
-const MODEL = "gemini-2.5-flash";
+const MODEL = "gemini-3.5-flash-lite";
 const WINDOW_MS = 60_000;
 const MAX_PER_IP_PER_WINDOW = 8;
 const MAX_TOTAL_PER_WINDOW = 120;
