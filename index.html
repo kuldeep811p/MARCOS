@@ -957,13 +957,11 @@ document.getElementById('runText').addEventListener('click', async () => {
 
 /* ── File + prompt run ─────────────────────────────────────────────── */
 document.getElementById('runFile').addEventListener('click', async () => {
-  const apiKey = document.getElementById('apiKey').value.trim();
   const model  = document.getElementById('modelSelect').value;
   const temp   = tempRange.value;
   const prompt = document.getElementById('filePrompt').value.trim();
   const file   = fileInput.files[0];
   hideStatus(); hideResponse();
-  if (!apiKey) return showStatus('⚠ Enter your Gemini API Key in the sidebar.');
   if (!file && !prompt) return showStatus('⚠ Upload a file or enter a prompt.', 'warning');
   setLoading('runFile','spinFile', true);
   try {
