@@ -1,7 +1,7 @@
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT = 8;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
-const MODEL = "gemini-2.5-flash";
+const MODEL = "gemini-3.5-flash-lite";
 const requestsByIp = new Map();
 
 function send(res, status, payload) {
@@ -71,9 +71,6 @@ module.exports = async function handler(req, res) {
     return send(res, 400, { error: "Please provide a valid prompt or supported attachment." });
   }
 
-  const temperature = Number(body.temperature);
-  const safeTemperature = Number.isFinite(temperature) ? Math.min(2, Math.max(0, temperature)) : 1;
-
   try {
     const upstream = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
@@ -85,7 +82,7 @@ module.exports = async function handler(req, res) {
         },
         body: JSON.stringify({
           contents,
-          generationConfig: { temperature: safeTemperature, maxOutputTokens: 2048 }
+          generationConfig: { maxOutputTokens: 2048 }
         })
       }
     );
