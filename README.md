@@ -7,7 +7,7 @@
 ## Features
 
 - Public chat experience: visitors do not need their own Gemini API key.
-- Gemini 2.5 Flash responses through a server-side Vercel Function.
+- Gemini 3.5 Flash-Lite responses through a server-side Vercel Function.
 - Text prompts and supported image, PDF, and text-file inputs.
 - Conversation history stored locally in each visitor's browser.
 - Temperature control and formatted responses with code-block tools.
