@@ -321,18 +321,12 @@ pre code {
     <button class="new-chat-btn" id="newChatBtn" type="button">＋ New conversation</button>
     <div class="sidebar-label">Recent conversations</div>
     <div class="history-list" id="historyList" aria-live="polite"></div>
-    <p class="history-note">Conversations are saved only in this browser. API keys are never saved.</p>
+    <p class="history-note">Free access is provided by MARCOS. Conversations stay in this browser.</p>
   </div>
   <div class="sidebar-section">
-    <div class="sidebar-label">Gemini API Key</div>
-    <input type="password" id="apiKey" placeholder="AIza···" autocomplete="off" />
-  </div>
-  <div class="sidebar-section">
-    <div class="sidebar-label">Model</div>
+    <div class="sidebar-label">AI model</div>
     <select id="modelSelect">
-      <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-      <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-      <option value="gemini-1.5-pro">gemini-1.5-pro</option>
+      <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
     </select>
   </div>
   <div class="sidebar-section">
@@ -922,22 +916,19 @@ document.getElementById('copyAllBtn').addEventListener('click', () => {
 /* ════════════════════════════════════════════════════════════
    GEMINI API
 ════════════════════════════════════════════════════════════ */
-async function callGemini(model, apiKey, temperature, parts, history = []) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetch(url, {
+async function callGemini(model, temperature, parts, history = []) {
+  const res = await fetch('/api/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      contents: [...history, { role: 'user', parts }],
-      generationConfig: { temperature: parseFloat(temperature) }
+      model,
+      temperature: Number(temperature),
+      contents: [...history, { role: 'user', parts }]
     })
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message || `HTTP ${res.status}`);
-  }
-  const data = await res.json();
-  return data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '(empty response)';
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `Request failed (HTTP ${res.status})`);
+  return data.text || '(empty response)';
 }
 
 function fileToBase64(file) {
@@ -951,16 +942,14 @@ function fileToBase64(file) {
 
 /* ── Text run ──────────────────────────────────────────────────────── */
 document.getElementById('runText').addEventListener('click', async () => {
-  const apiKey = document.getElementById('apiKey').value.trim();
   const model  = document.getElementById('modelSelect').value;
   const temp   = tempRange.value;
   const prompt = document.getElementById('textPrompt').value.trim();
   hideStatus(); hideResponse();
-  if (!apiKey) return showStatus('⚠ Enter your Gemini API Key in the sidebar.');
   if (!prompt) return showStatus('⚠ Enter a prompt before running.', 'warning');
   setLoading('runText','spinText', true);
   try {
-    const result = await callGemini(model, apiKey, temp, [{ text: prompt }], buildGeminiHistory());
+    const result = await callGemini(model, temp, [{ text: prompt }], buildGeminiHistory());
     showResponse(result, prompt);
   } catch(e) { showStatus('✖ ' + e.message); }
   finally { setLoading('runText','spinText', false); }
@@ -992,7 +981,7 @@ document.getElementById('runFile').addEventListener('click', async () => {
     }
     if (prompt) parts.push({ text: prompt });
     const userText = [file ? '[Attached file: ' + file.name + ']' : '', prompt].filter(Boolean).join('\n');
-    const result = await callGemini(model, apiKey, temp, parts, buildGeminiHistory());
+    const result = await callGemini(model, temp, parts, buildGeminiHistory());
     showResponse(result, userText);
   } catch(e) { showStatus('✖ ' + e.message); }
   finally { setLoading('runFile','spinFile', false); }
