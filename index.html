@@ -326,20 +326,10 @@ pre code {
   <div class="sidebar-section">
     <div class="sidebar-label">AI model</div>
     <select id="modelSelect">
-      <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+      <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
     </select>
   </div>
-  <div class="sidebar-section">
-    <div class="sidebar-label">Temperature</div>
-    <div class="range-wrap">
-      <div class="range-row">
-        <span style="font-family:var(--mono);font-size:.72rem;color:#5a5650;">precision ↔ creative</span>
-        <span class="range-val" id="tempVal">1.0</span>
-      </div>
-      <input type="range" id="tempRange" min="0" max="2" step="0.05" value="1.0" />
-    </div>
-  </div>
-  <div class="sidebar-footer">marcos v2.0<br>powered by Google Gemini<br>© 2025</div>
+<div class="sidebar-footer">marcos v2.0<br>powered by Google Gemini<br>© 2025</div>
 </aside>
 
 <!-- ── Main ────────────────────────────────────────────────────────── -->
@@ -423,10 +413,6 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 /* ════════════════════════════════════════════════════════════
    TEMPERATURE
 ════════════════════════════════════════════════════════════ */
-const tempRange = document.getElementById('tempRange');
-const tempVal   = document.getElementById('tempVal');
-tempRange.addEventListener('input', () => tempVal.textContent = parseFloat(tempRange.value).toFixed(2));
-
 /* ════════════════════════════════════════════════════════════
    FILE DROP ZONE
 ════════════════════════════════════════════════════════════ */
@@ -916,14 +902,13 @@ document.getElementById('copyAllBtn').addEventListener('click', () => {
 /* ════════════════════════════════════════════════════════════
    GEMINI API
 ════════════════════════════════════════════════════════════ */
-async function callGemini(model, temperature, parts, history = []) {
+async function callGemini(model, parts, history = []) {
   const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
-      temperature: Number(temperature),
-      contents: [...history, { role: 'user', parts }]
+contents: [...history, { role: 'user', parts }]
     })
   });
   const data = await res.json().catch(() => ({}));
@@ -943,13 +928,12 @@ function fileToBase64(file) {
 /* ── Text run ──────────────────────────────────────────────────────── */
 document.getElementById('runText').addEventListener('click', async () => {
   const model  = document.getElementById('modelSelect').value;
-  const temp   = tempRange.value;
-  const prompt = document.getElementById('textPrompt').value.trim();
+const prompt = document.getElementById('textPrompt').value.trim();
   hideStatus(); hideResponse();
   if (!prompt) return showStatus('⚠ Enter a prompt before running.', 'warning');
   setLoading('runText','spinText', true);
   try {
-    const result = await callGemini(model, temp, [{ text: prompt }], buildGeminiHistory());
+    const result = await callGemini(model, [{ text: prompt }], buildGeminiHistory());
     showResponse(result, prompt);
   } catch(e) { showStatus('✖ ' + e.message); }
   finally { setLoading('runText','spinText', false); }
@@ -958,8 +942,7 @@ document.getElementById('runText').addEventListener('click', async () => {
 /* ── File + prompt run ─────────────────────────────────────────────── */
 document.getElementById('runFile').addEventListener('click', async () => {
   const model  = document.getElementById('modelSelect').value;
-  const temp   = tempRange.value;
-  const prompt = document.getElementById('filePrompt').value.trim();
+const prompt = document.getElementById('filePrompt').value.trim();
   const file   = fileInput.files[0];
   hideStatus(); hideResponse();
   if (!file && !prompt) return showStatus('⚠ Upload a file or enter a prompt.', 'warning');
@@ -979,7 +962,7 @@ document.getElementById('runFile').addEventListener('click', async () => {
     }
     if (prompt) parts.push({ text: prompt });
     const userText = [file ? '[Attached file: ' + file.name + ']' : '', prompt].filter(Boolean).join('\n');
-    const result = await callGemini(model, temp, parts, buildGeminiHistory());
+    const result = await callGemini(model, parts, buildGeminiHistory());
     showResponse(result, userText);
   } catch(e) { showStatus('✖ ' + e.message); }
   finally { setLoading('runFile','spinFile', false); }
