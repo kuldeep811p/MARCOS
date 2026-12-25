@@ -6,10 +6,10 @@
 
 ## Features
 
-- Chat with Gemini 2.5 Flash without entering a personal API key.
+- Chat with Gemini 3.5 Flash-Lite without entering a personal API key.
 - Text prompts and supported image/PDF uploads.
 - Local conversation history in the visitor's browser.
-- Temperature control and formatted responses with code blocks.
+- Formatted responses with code blocks.
 - Server-side API-key handling so the provider key is not exposed to browser JavaScript.
 
 ## Deployment
@@ -29,7 +29,7 @@ The API key must never be added to `index.html`, committed to Git, or exposed as
 
 MARCOS is designed so visitors do not pay or provide an API key. The project owner remains responsible for Gemini usage and any hosting charges. Availability and free usage depend on Google's current API free-tier eligibility, quotas, and policies; this project cannot promise unlimited free requests.
 
-The endpoint currently allows up to 8 requests per minute per observed IP in a best-effort in-memory limiter, limits request size, restricts the model to Gemini 2.5 Flash, and caps output length. Serverless in-memory limits are not a durable global quota. Before promoting the app widely, add persistent rate limiting and a hard spend/quota cap through an appropriate service or provider controls.
+The endpoint currently allows up to 8 requests per minute per observed IP in a best-effort in-memory limiter, limits request size, restricts the model to Gemini 3.5 Flash-Lite, and caps output length. Serverless in-memory limits are not a durable global quota. Before promoting the app widely, add persistent rate limiting and a hard spend/quota cap through an appropriate service or provider controls.
 
 ## Run locally
 
