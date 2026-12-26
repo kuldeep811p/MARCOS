@@ -1124,23 +1124,13 @@ function runCodeBlock(lang, code, outputDiv) {
           pyodide.setStdout({ batched: text => add('log', text) });
           pyodide.setStderr({ batched: text => add('error', text) });
 
-          // Detect common imports and load their browser-compatible Pyodide packages.
-          const packageMap = {
-            numpy: 'numpy', matplotlib: 'matplotlib', pandas: 'pandas',
-            scipy: 'scipy', sympy: 'sympy', sklearn: 'scikit-learn',
-            PIL: 'pillow', cv2: 'opencv-python'
-          };
-          const requested = new Set();
-          for (const match of code.matchAll(/^\\s*(?:import\\s+([\\w.]+)|from\\s+([\\w.]+)\\s+import)/gm)) {
-            const moduleName = (match[1] || match[2] || '').split('.')[0];
-            if (packageMap[moduleName]) requested.add(packageMap[moduleName]);
+          // Automatically load every import supported by the official Pyodide package repository.
+          // This covers the full browser-compatible package catalog, not only a hard-coded shortlist.
+          if (typeof pyodide.loadPackagesFromImports === 'function') {
+            add('log', 'Checking imports and loading available Python libraries…');
+            await pyodide.loadPackagesFromImports(code);
           }
-          // OpenCV is not part of the standard Pyodide package repository.
-          requested.delete('opencv-python');
-          if (requested.size) {
-            add('log', 'Loading Python packages: ' + [...requested].join(', ') + '…');
-            await pyodide.loadPackage([...requested]);
-          }
+
           await pyodide.runPythonAsync(code);
           self.postMessage({ ok: true, lines });
         } catch (error) {
