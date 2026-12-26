@@ -294,6 +294,8 @@ pre code {
 .run-output-label { font-family:var(--mono); font-size:.6rem; letter-spacing:.18em; text-transform:uppercase; color:#4caf88; }
 .run-close-btn { font-family:var(--mono); font-size:.62rem; color:#5a5650; border:none; background:transparent; cursor:pointer; letter-spacing:.1em; }
 .run-close-btn:hover { color:#d4d1cb; }
+.run-close-btn:focus-visible { outline:1px solid var(--amber); outline-offset:3px; }
+.run-output-header > div { flex-wrap:wrap; justify-content:flex-end; }
 
 /* JS console output */
 .console-output {
@@ -739,6 +741,44 @@ function runCodeBlock(lang, code, outputDiv) {
     if (typeof outputDiv._stopExecution === 'function') outputDiv._stopExecution();
   });
   const headerActions = document.createElement('div');
+  headerActions.style.display = 'flex';
+  headerActions.style.alignItems = 'center';
+  headerActions.style.gap = '.8rem';
+
+  const copyOutputBtn = document.createElement('button');
+  copyOutputBtn.className = 'run-close-btn';
+  copyOutputBtn.textContent = 'copy output';
+  copyOutputBtn.addEventListener('click', async () => {
+    const panel = outputDiv.querySelector('.console-output');
+    const text = panel ? panel.innerText : '';
+    if (!text.trim()) {
+      copyOutputBtn.textContent = 'no output';
+      setTimeout(() => copyOutputBtn.textContent = 'copy output', 1500);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      copyOutputBtn.textContent = 'copied!';
+    } catch (_) {
+      copyOutputBtn.textContent = 'copy unavailable';
+    }
+    setTimeout(() => copyOutputBtn.textContent = 'copy output', 1800);
+  });
+
+  const clearOutputBtn = document.createElement('button');
+  clearOutputBtn.className = 'run-close-btn';
+  clearOutputBtn.textContent = 'clear output';
+  clearOutputBtn.addEventListener('click', () => {
+    const panel = outputDiv.querySelector('.console-output');
+    if (panel) panel.textContent = '';
+    else {
+      const frame = outputDiv.querySelector('iframe');
+      if (frame) frame.srcdoc = '<p style="font:14px monospace;color:#777;padding:16px">Output cleared.</p>';
+    }
+  });
+
+  headerActions.appendChild(copyOutputBtn);
+  headerActions.appendChild(clearOutputBtn);
   headerActions.appendChild(stopBtn);
   headerActions.appendChild(closeBtn);
   hdr.appendChild(lbl);
