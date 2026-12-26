@@ -409,6 +409,66 @@ textarea::placeholder { color:#777985; }
   .status-msg { width:calc(100% - 2rem); }
 }
 
+
+/* ── MARCOS: restrained, editorial workspace ─────────────────────── */
+:root {
+  --ink:#e5e7eb; --paper:#111315; --amber:#83b8ad; --dim:#9aa1a8;
+  --rule:#2a3034; --card:#1a2023; --code-bg:#151a1d;
+}
+html, body { background:#111315; color:#e5e7eb; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+body::before { display:none; }
+.shell { grid-template-columns:260px minmax(0,1fr); max-width:none; }
+.sidebar { background:#171b1e; border-right:1px solid #2b3236; padding:1.35rem 1rem; gap:1.35rem; }
+.sidebar-logo { font-family:Inter,ui-sans-serif,system-ui,sans-serif; font-size:1.8rem; font-weight:750; letter-spacing:-.07em; color:#e7eceb; }
+.sidebar-logo span { font-size:.58rem; letter-spacing:.16em; color:#89938f; }
+.sidebar-label,.field-label { color:#929d9a; letter-spacing:.08em; }
+.new-chat-btn { background:#202729; border:1px solid #394543; border-radius:8px; }
+.new-chat-btn:hover { background:#273230; border-color:#83b8ad; }
+.history-item { font-family:Inter,ui-sans-serif,system-ui,sans-serif; font-size:.78rem; border-radius:7px; }
+.history-item:hover,.history-item.active { background:#242d2c; border-color:#3e5550; color:#b5d7ce; }
+select { background:#202729; border-color:#394543; }
+.main { background:#111315; }
+.topbar { justify-content:flex-start; gap:1rem; padding:.85rem 1.5rem; border-color:#2a3034; }
+.topbar-breadcrumb { color:#9ba5a3; font-family:Inter,ui-sans-serif,system-ui,sans-serif; letter-spacing:0; }
+.topbar-pill { margin-left:auto; border-color:#38534d; color:#9ac7b9; border-radius:6px; }
+.sidebar-toggle { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border:1px solid #343d40; border-radius:8px; background:#1b2123; color:#d9e1df; cursor:pointer; font-size:1.05rem; }
+.sidebar-toggle:hover { background:#26302f; border-color:#83b8ad; }
+.shell.sidebar-collapsed { grid-template-columns:minmax(0,1fr); }
+.shell.sidebar-collapsed .sidebar { display:none; }
+.tabs { padding:1rem 2rem 0; }
+.tab-btn { color:#a3adaa; }
+.tab-btn.active { color:#d8e8e2; background:#202a28; border-color:#40554f; }
+.tab-panel { max-width:1200px; }
+textarea:not(.code-editor) { background:#1a2022; border-color:#343e40; color:#e8edeb; border-radius:10px; font-family:Inter,ui-sans-serif,system-ui,sans-serif; }
+textarea:not(.code-editor):focus { border-color:#83b8ad; box-shadow:0 0 0 3px rgba(131,184,173,.10); }
+textarea::placeholder { color:#77827f; }
+.run-btn { background:#83b8ad; border-color:#83b8ad; color:#10201c; border-radius:8px; font-weight:650; }
+.run-btn:hover { background:#9bcbbf; border-color:#9bcbbf; color:#10201c; }
+.response-wrap { max-width:1200px; }
+.chat-message.user { background:#202a28; border-color:#354642; }
+.chat-message-label { color:#9aafa8; }
+.chat-message.user .chat-message-content,.md-p,.md-li { color:#e0e6e4; }
+.md-h1,.md-h2 { color:#edf1ef; }
+.md-h2 { border-color:#303a3b; }
+.md-h3 { color:#a7c9bd; }
+.md-blockquote { background:#1b2523; color:#d2dfda; }
+.md-p code,.md-li code { background:#252e2d; border-color:#3b4946; color:#b7d9ce; }
+.code-block-wrap { border:1px solid #35403f; border-radius:10px; width:100%; }
+.code-block-header,.code-editor-hint { background:#1a2021; border-color:#35403f; }
+.code-editor { min-height:320px; max-height:680px; background:#141a1c; color:#e0e7e4; font-size:.88rem; }
+.code-editor:focus { box-shadow:inset 0 0 0 1px #83b8ad; }
+.preview-iframe { height:clamp(420px,62vh,680px); background:#fff; }
+.run-output { background:#111719; border-color:#35403f; }
+.run-output-header { background:#1a2021; border-color:#303a3b; }
+.console-output { max-height:360px; }
+@media(max-width:720px) {
+  .shell { grid-template-columns:minmax(0,1fr); }
+  .sidebar { position:relative; height:auto; }
+  .shell.sidebar-collapsed { grid-template-columns:minmax(0,1fr); }
+  .topbar { padding:.75rem 1rem; }
+  .tab-panel,.response-wrap { max-width:none; }
+}
+
 </style>
 </head>
 <body>
@@ -438,7 +498,8 @@ textarea::placeholder { color:#777985; }
 <main class="main">
 
   <div class="topbar">
-    <span class="topbar-breadcrumb">workspace / new session</span>
+    <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Hide sidebar" title="Hide sidebar">☰</button>
+    <span class="topbar-breadcrumb">MARCOS / workspace</span>
     <span class="topbar-pill">● Live</span>
   </div>
 
@@ -1158,6 +1219,20 @@ function buildGeminiHistory() {
   return chat ? chat.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) : [];
 }
 document.getElementById('newChatBtn').addEventListener('click', startNewConversation);
+
+const shellElement = document.querySelector('.shell');
+const sidebarToggle = document.getElementById('sidebarToggle');
+const SIDEBAR_KEY = 'marcos.sidebar.hidden';
+function setSidebarHidden(hidden) {
+  shellElement.classList.toggle('sidebar-collapsed', hidden);
+  sidebarToggle.textContent = hidden ? '☰' : '←';
+  sidebarToggle.setAttribute('aria-label', hidden ? 'Show sidebar' : 'Hide sidebar');
+  sidebarToggle.title = hidden ? 'Show sidebar' : 'Hide sidebar';
+  try { localStorage.setItem(SIDEBAR_KEY, hidden ? '1' : '0'); } catch (_) {}
+}
+sidebarToggle.addEventListener('click', () => setSidebarHidden(!shellElement.classList.contains('sidebar-collapsed')));
+try { setSidebarHidden(localStorage.getItem(SIDEBAR_KEY) === '1'); } catch (_) { setSidebarHidden(false); }
+
 loadConversations();
 renderHistory();
 
@@ -1205,6 +1280,21 @@ function fileToBase64(file) {
 }
 
 /* ── Text run ──────────────────────────────────────────────────────── */
+
+/* Enter sends the prompt; Shift+Enter inserts a new line. */
+document.getElementById('textPrompt').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    document.getElementById('runText').click();
+  }
+});
+document.getElementById('filePrompt').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    document.getElementById('runFile').click();
+  }
+});
+
 document.getElementById('runText').addEventListener('click', async () => {
   const model  = document.getElementById('modelSelect').value;
 const prompt = document.getElementById('textPrompt').value.trim();
