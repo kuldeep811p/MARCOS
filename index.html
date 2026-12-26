@@ -869,7 +869,7 @@ function buildCodeBlock(lang, code) {
   actions.className = 'code-actions';
 
   // Editable source code
-  const runnable = ['javascript','js','html','python','py','css'].includes((lang||'').toLowerCase());
+  const runnable = ['javascript','js','html','python','py','css','json'].includes((lang||'').toLowerCase());
   const editor = document.createElement('textarea');
   editor.className = 'code-editor';
   editor.setAttribute('aria-label', (lang || 'code') + ' source code');
@@ -923,7 +923,7 @@ function buildCodeBlock(lang, code) {
   if (runnable) {
     const runBtn = document.createElement('button');
     runBtn.className = 'code-action-btn run-code-btn';
-    runBtn.textContent = '▶ Run';
+    runBtn.textContent = (lang || '').toLowerCase() === 'json' ? '▶ Format / Preview' : '▶ Run';
     runBtn.addEventListener('click', () => runCodeBlock(lang, editor.value, outputDiv));
     actions.appendChild(runBtn);
   }
@@ -1011,7 +1011,23 @@ function runCodeBlock(lang, code, outputDiv) {
   outputDiv.classList.add('visible');
   outputDiv._stopExecution = null;
 
-  if (L === 'html') {
+  if (L === 'json') {
+    lbl.textContent = '✓ JSON validation & formatted output';
+    const consoleDiv = document.createElement('pre');
+    consoleDiv.className = 'console-output';
+    consoleDiv.style.whiteSpace = 'pre-wrap';
+    consoleDiv.style.overflowWrap = 'anywhere';
+    try {
+      const parsed = JSON.parse(code);
+      consoleDiv.textContent = JSON.stringify(parsed, null, 2);
+      consoleDiv.style.color = '#b9d9c7';
+    } catch (error) {
+      consoleDiv.textContent = 'Invalid JSON: ' + error.message;
+      consoleDiv.style.color = '#f0a5a5';
+    }
+    outputDiv.appendChild(consoleDiv);
+
+  } else if (L === 'html') {
     lbl.textContent = '▶ html preview';
     const iframe = document.createElement('iframe');
     iframe.className = 'preview-iframe';
