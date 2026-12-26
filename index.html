@@ -249,6 +249,23 @@ pre code {
   white-space: pre;
 }
 
+/* Editable code workspace */
+.code-editor {
+  display:block; width:100%; min-height:190px; resize:vertical;
+  padding:1.1rem 1.2rem; border:0; border-radius:0;
+  outline:none; background:#1a1916; color:#d4d1cb;
+  font: .84rem/1.7 var(--mono); tab-size:4; white-space:pre;
+  overflow:auto;
+}
+.code-editor:focus { box-shadow: inset 0 0 0 1px var(--amber); }
+.code-editor-hint {
+  padding:.35rem 1rem; background:#111009; color:#77716a;
+  font: .58rem var(--mono); letter-spacing:.05em;
+  border-top:1px solid #2e2c28;
+}
+.code-action-btn.stop-code-btn { color:#f07178; border-color:#5a2929; }
+.code-action-btn.stop-code-btn:hover { background:#351919; border-color:#f07178; }
+
 /* syntax tokens */
 .tok-kw    { color: #c792ea; }
 .tok-str   { color: #c3e88d; }
@@ -625,38 +642,69 @@ function buildCodeBlock(lang, code) {
   const actions = document.createElement('div');
   actions.className = 'code-actions';
 
-  // copy button
+  // Editable source code
+  const runnable = ['javascript','js','html','python','py','css'].includes((lang||'').toLowerCase());
+  const editor = document.createElement('textarea');
+  editor.className = 'code-editor';
+  editor.setAttribute('aria-label', (lang || 'code') + ' source code');
+  editor.spellcheck = false;
+  editor.value = code;
+  editor.addEventListener('keydown', event => {
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      const a = editor.selectionStart, b = editor.selectionEnd;
+      editor.setRangeText('    ', a, b, 'end');
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && runnable) {
+      event.preventDefault();
+      runCodeBlock(lang, editor.value, outputDiv);
+    }
+  });
+  wrap.appendChild(editor);
+  const hint = document.createElement('div');
+  hint.className = 'code-editor-hint';
+  hint.textContent = 'EDIT CODE • TAB INDENTS • CTRL/⌘ + ENTER TO RUN';
+  wrap.appendChild(hint);
+
+  // copy current edited code
   const copyBtn = document.createElement('button');
   copyBtn.className = 'code-action-btn';
   copyBtn.textContent = 'Copy';
   copyBtn.addEventListener('click', () => {
-    navigator.clipboard.writeText(code).then(() => {
+    navigator.clipboard.writeText(editor.value).then(() => {
       copyBtn.textContent = 'Copied!';
       setTimeout(() => copyBtn.textContent = 'Copy', 2000);
     });
   });
   actions.appendChild(copyBtn);
 
-  // run button — shown for runnable languages
-  const runnable = ['javascript','js','html','python','py','css'].includes((lang||'').toLowerCase());
+  // download current edited code
+  const downloadBtn = document.createElement('button');
+  downloadBtn.className = 'code-action-btn';
+  downloadBtn.textContent = 'Download';
+  downloadBtn.addEventListener('click', () => {
+    const extensions = {python:'py',py:'py',javascript:'js',js:'js',html:'html',css:'css'};
+    const ext = extensions[(lang || '').toLowerCase()] || 'txt';
+    const blobUrl = URL.createObjectURL(new Blob([editor.value], {type:'text/plain;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = 'marcos-code.' + ext;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+  });
+  actions.appendChild(downloadBtn);
+
   if (runnable) {
     const runBtn = document.createElement('button');
     runBtn.className = 'code-action-btn run-code-btn';
     runBtn.textContent = '▶ Run';
-    runBtn.addEventListener('click', () => runCodeBlock(lang, code, outputDiv));
+    runBtn.addEventListener('click', () => runCodeBlock(lang, editor.value, outputDiv));
     actions.appendChild(runBtn);
   }
 
   header.appendChild(badge);
   header.appendChild(actions);
   wrap.appendChild(header);
-
-  // code
-  const pre = document.createElement('pre');
-  const codeEl = document.createElement('code');
-  codeEl.innerHTML = highlight(code, lang);
-  pre.appendChild(codeEl);
-  wrap.appendChild(pre);
 
   // output area (hidden until run)
   const outputDiv = document.createElement('div');
@@ -682,10 +730,22 @@ function runCodeBlock(lang, code, outputDiv) {
   closeBtn.className = 'run-close-btn';
   closeBtn.textContent = '✕ close';
   closeBtn.addEventListener('click', () => outputDiv.classList.remove('visible'));
+  const stopBtn = document.createElement('button');
+  stopBtn.className = 'run-close-btn';
+  stopBtn.textContent = '■ stop';
+  stopBtn.style.display = 'none';
+  stopBtn.style.marginRight = '1rem';
+  stopBtn.addEventListener('click', () => {
+    if (typeof outputDiv._stopExecution === 'function') outputDiv._stopExecution();
+  });
+  const headerActions = document.createElement('div');
+  headerActions.appendChild(stopBtn);
+  headerActions.appendChild(closeBtn);
   hdr.appendChild(lbl);
-  hdr.appendChild(closeBtn);
+  hdr.appendChild(headerActions);
   outputDiv.appendChild(hdr);
   outputDiv.classList.add('visible');
+  outputDiv._stopExecution = null;
 
   if (L === 'html') {
     lbl.textContent = '▶ html preview';
@@ -792,11 +852,24 @@ function runCodeBlock(lang, code, outputDiv) {
     const blobUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     const worker = new Worker(blobUrl);
     let finished = false;
+    stopBtn.style.display = 'inline-block';
     const finish = () => {
       if (finished) return;
       finished = true;
+      stopBtn.style.display = 'none';
+      outputDiv._stopExecution = null;
       worker.terminate();
       URL.revokeObjectURL(blobUrl);
+    };
+    outputDiv._stopExecution = () => {
+      if (finished) return;
+      clearTimeout(timeout);
+      finish();
+      consoleDiv.textContent = 'Execution stopped.';
+      const line = document.createElement('div');
+      line.className = 'console-warn';
+      line.textContent = 'Python execution was stopped by you.';
+      consoleDiv.appendChild(line);
     };
     const timeout = setTimeout(() => {
       finish();
