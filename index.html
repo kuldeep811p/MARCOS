@@ -1131,8 +1131,28 @@ function runCodeBlock(lang, code, outputDiv) {
             await pyodide.loadPackagesFromImports(code);
           }
 
+          // Use a non-GUI backend: this Python runtime runs inside a Web Worker.
+          if (/(^|\\n)\\s*(?:import\\s+matplotlib|from\\s+matplotlib)/.test(code)) {
+            await pyodide.runPythonAsync("import matplotlib; matplotlib.use('Agg', force=True)");
+          }
           await pyodide.runPythonAsync(code);
-          self.postMessage({ ok: true, lines });
+          let images = [];
+          try {
+            images = await pyodide.runPythonAsync(`
+import io, base64
+_out = []
+try:
+    import matplotlib.pyplot as _plt
+    for _n in _plt.get_fignums():
+        _b = io.BytesIO()
+        _plt.figure(_n).savefig(_b, format="png", dpi=120, bbox_inches="tight")
+        _out.append(base64.b64encode(_b.getvalue()).decode("ascii"))
+except Exception:
+    pass
+_out
+`);
+          } catch (_) {}
+          self.postMessage({ ok: true, lines, images });
         } catch (error) {
           self.postMessage({ ok: false, error: error && error.message ? error.message : String(error) });
         }
@@ -1182,7 +1202,15 @@ function runCodeBlock(lang, code, outputDiv) {
         return;
       }
       const lines = Array.isArray(result.lines) ? result.lines : [];
-      if (!lines.length) {
+      const images = Array.isArray(result.images) ? result.images : [];
+      images.slice(0, 8).forEach((data, index) => {
+        const img = document.createElement('img');
+        img.alt = 'Python plot ' + (index + 1);
+        img.src = 'data:image/png;base64,' + data;
+        img.style.cssText = 'display:block;max-width:100%;height:auto;margin:12px 0;border:1px solid #35413b;border-radius:8px;background:#fff;';
+        consoleDiv.appendChild(img);
+      });
+      if (!lines.length && !images.length) {
         consoleDiv.textContent = '(Program finished with no output)';
         return;
       }
