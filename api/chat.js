@@ -111,6 +111,7 @@ module.exports = async function handler(req, res) {
               }]
             },
             contents,
+            ...(body.webSearch === true ? { tools: [{ google_search: {} }] } : {}),
             generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, temperature: 0.7 }
           })
         }
@@ -128,9 +129,27 @@ module.exports = async function handler(req, res) {
       return send(res, status, { error: message });
     }
 
-    const text = result.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("") || "";
+    const candidate = result.candidates?.[0] || {};
+    const text = candidate.content?.parts?.map(part => part.text || "").join("") || "";
     if (!text) return send(res, 502, { error: "The AI provider returned an empty response. Please try again." });
-    return send(res, 200, { text });
+
+    const rawGrounding = candidate.groundingMetadata;
+    const grounding = rawGrounding ? {
+      searchEntryPoint: typeof rawGrounding.searchEntryPoint?.renderedContent === "string"
+        ? rawGrounding.searchEntryPoint.renderedContent.slice(0, 50000)
+        : null,
+      groundingChunks: Array.isArray(rawGrounding.groundingChunks)
+        ? rawGrounding.groundingChunks
+            .filter(chunk => chunk?.web && typeof chunk.web.uri === "string" && /^https:\/\//i.test(chunk.web.uri))
+            .slice(0, 12)
+            .map(chunk => ({
+              title: typeof chunk.web.title === "string" ? chunk.web.title.slice(0, 180) : "Web source",
+              uri: chunk.web.uri.slice(0, 2000)
+            }))
+        : []
+    } : null;
+
+    return send(res, 200, { text, grounding });
   } catch (_) {
     return send(res, 502, { error: "MARCOS could not reach the AI service. Please try again shortly." });
   }
