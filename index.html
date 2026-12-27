@@ -1138,19 +1138,19 @@ function runCodeBlock(lang, code, outputDiv) {
           await pyodide.runPythonAsync(code);
           let images = [];
           try {
-            images = await pyodide.runPythonAsync(`
-import io, base64
-_out = []
-try:
-    import matplotlib.pyplot as _plt
-    for _n in _plt.get_fignums():
-        _b = io.BytesIO()
-        _plt.figure(_n).savefig(_b, format="png", dpi=120, bbox_inches="tight")
-        _out.append(base64.b64encode(_b.getvalue()).decode("ascii"))
-except Exception:
-    pass
-_out
-`);
+            images = await pyodide.runPythonAsync([
+              "import io, base64",
+              "_out = []",
+              "try:",
+              "    import matplotlib.pyplot as _plt",
+              "    for _n in _plt.get_fignums():",
+              "        _b = io.BytesIO()",
+              "        _plt.figure(_n).savefig(_b, format='png', dpi=120, bbox_inches='tight')",
+              "        _out.append(base64.b64encode(_b.getvalue()).decode('ascii'))",
+              "except Exception:",
+              "    pass",
+              "_out"
+            ].join("\\n"));
           } catch (_) {}
           self.postMessage({ ok: true, lines, images });
         } catch (error) {
