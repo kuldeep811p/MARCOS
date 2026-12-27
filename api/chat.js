@@ -3,7 +3,8 @@ const RATE_LIMIT = 8;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_TURNS = 40;
 const MAX_OUTPUT_TOKENS = 8192;
-const MODEL = "gemini-3.5-flash-lite";
+const GEMINI_MODEL = "gemini-3.5-flash-lite";
+const OPENAI_MODEL = "gpt-6.3-astra";
 const requestsByIp = new Map();
 
 function send(res, status, payload) {
@@ -35,14 +36,16 @@ module.exports = async function handler(req, res) {
     return send(res, 405, { error: "Method not allowed." });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const selectedModel = body.model === "openai" ? "openai" : "gemini";
+  const apiKey = selectedModel === "openai" ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return send(res, 503, {
-      error: "MARCOS AI is not configured yet. The owner must add GEMINI_API_KEY in Vercel."
+      error: selectedModel === "openai"
+        ? "OpenAI is not enabled yet. The MARCOS owner must add OPENAI_API_KEY in Vercel. Visitors do not need their own key."
+        : "MARCOS AI is not configured yet. The owner must add GEMINI_API_KEY in Vercel."
     });
   }
-
-  const body = req.body && typeof req.body === "object" ? req.body : {};
   let bodySize = 0;
   try { bodySize = Buffer.byteLength(JSON.stringify(body)); } catch (_) {}
   if (bodySize > MAX_BODY_BYTES) {
@@ -90,65 +93,62 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    let upstream;
-    let result = {};
-
-    // Gemini can briefly return 5xx errors when a model is under heavy demand.
-    // Retry those transient failures, but do not retry quota/rate-limit (429) errors.
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      upstream = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-        {
+    const systemPrompt = "Current date and time for this visitor: " + currentDateTime + ". You are MARCOS, a capable, friendly, precise multimodal AI assistant. Help with reasoning, writing, learning, research, planning, and software development. Be direct and structured; adapt detail to the user's request. For coding tasks, provide complete runnable solutions, secure defaults, and setup instructions. For Python in MARCOS's browser runner, use Pyodide-compatible packages and matplotlib Agg. Be honest about limitations. For uploaded images and PDFs, base the answer on supplied content.";
+    let upstream, result = {}, text = "", grounding = null;
+    if (selectedModel === "openai") {
+      const input = contents.map(item => ({
+        role: item.role === "model" ? "assistant" : "user",
+        content: item.parts.map(part => {
+          if (typeof part.text === "string") return { type: "input_text", text: part.text };
+          const dataUrl = "data:" + part.inlineData.mimeType + ";base64," + part.inlineData.data;
+          if (part.inlineData.mimeType === "application/pdf") return { type: "input_file", filename: "attachment.pdf", file_data: dataUrl };
+          return { type: "input_image", image_url: dataUrl, detail: "auto" };
+        })
+      }));
+      upstream = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+        body: JSON.stringify({
+          model: OPENAI_MODEL, instructions: systemPrompt, input,
+          ...(body.webSearch === true ? { tools: [{ type: "web_search" }] } : {}),
+          max_output_tokens: MAX_OUTPUT_TOKENS, store: false
+        })
+      });
+      result = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) return send(res, upstream.status === 429 ? 429 : 502, { error: result?.error?.message || "OpenAI could not complete this request." });
+      text = typeof result.output_text === "string" ? result.output_text : "";
+      if (!text && Array.isArray(result.output)) {
+        text = result.output.flatMap(item => item.content || []).filter(part => part.type === "output_text").map(part => part.text || "").join("");
+      }
+    } else {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey
-          },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify({
-            systemInstruction: {
-              parts: [{
-                text: "Current date and time for this visitor: " + currentDateTime + ". Use this as the authoritative current local date/time when asked. Answer date and time questions directly. You are MARCOS, a capable, friendly, precise multimodal AI assistant. Help with reasoning, writing, learning, research, planning, and software development. Be direct and structured; adapt detail to the user's request. For coding tasks, provide complete runnable solutions, explain where files belong, include setup and run instructions when relevant, and check syntax, imports, quoting, brackets, and edge cases. Prefer secure defaults, never expose secrets, and warn before destructive operations. For Python intended for MARCOS's browser runner, remember it uses Pyodide in a Web Worker: use browser-compatible packages, avoid GUI backends and desktop-only APIs, and use matplotlib's Agg backend for plots. Be honest about limitations and distinguish verified facts from assumptions. For uploaded images and PDFs, base the answer on the supplied content."
-              }]
-            },
-            contents,
+            systemInstruction: { parts: [{ text: systemPrompt }] }, contents,
             ...(body.webSearch === true ? { tools: [{ google_search: {} }] } : {}),
             generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, temperature: 0.7 }
           })
-        }
-      );
-
-      result = await upstream.json().catch(() => ({}));
-      const isTransientFailure = [500, 502, 503, 504].includes(upstream.status);
-      if (upstream.ok || !isTransientFailure || attempt === 2) break;
-      await wait(700 * (attempt + 1));
+        });
+        result = await upstream.json().catch(() => ({}));
+        const transient = [500, 502, 503, 504].includes(upstream.status);
+        if (upstream.ok || !transient || attempt === 2) break;
+        await wait(700 * (attempt + 1));
+      }
+      if (!upstream.ok) return send(res, upstream.status === 429 ? 429 : 502, { error: result?.error?.message || "Gemini could not complete this request." });
+      const candidate = result.candidates?.[0] || {};
+      text = candidate.content?.parts?.map(part => part.text || "").join("") || "";
+      const rawGrounding = candidate.groundingMetadata;
+      grounding = rawGrounding ? {
+        searchEntryPoint: typeof rawGrounding.searchEntryPoint?.renderedContent === "string" ? rawGrounding.searchEntryPoint.renderedContent.slice(0, 50000) : null,
+        groundingChunks: Array.isArray(rawGrounding.groundingChunks)
+          ? rawGrounding.groundingChunks.filter(chunk => chunk?.web && typeof chunk.web.uri === "string" && /^https:\/\//i.test(chunk.web.uri)).slice(0, 12)
+              .map(chunk => ({ title: typeof chunk.web.title === "string" ? chunk.web.title.slice(0, 180) : "Web source", uri: chunk.web.uri.slice(0, 2000) }))
+          : []
+      } : null;
     }
-
-    if (!upstream.ok) {
-      const message = result?.error?.message || "The AI provider could not complete this request.";
-      const status = upstream.status === 429 ? 429 : 502;
-      return send(res, status, { error: message });
-    }
-
-    const candidate = result.candidates?.[0] || {};
-    const text = candidate.content?.parts?.map(part => part.text || "").join("") || "";
     if (!text) return send(res, 502, { error: "The AI provider returned an empty response. Please try again." });
-
-    const rawGrounding = candidate.groundingMetadata;
-    const grounding = rawGrounding ? {
-      searchEntryPoint: typeof rawGrounding.searchEntryPoint?.renderedContent === "string"
-        ? rawGrounding.searchEntryPoint.renderedContent.slice(0, 50000)
-        : null,
-      groundingChunks: Array.isArray(rawGrounding.groundingChunks)
-        ? rawGrounding.groundingChunks
-            .filter(chunk => chunk?.web && typeof chunk.web.uri === "string" && /^https:\/\//i.test(chunk.web.uri))
-            .slice(0, 12)
-            .map(chunk => ({
-              title: typeof chunk.web.title === "string" ? chunk.web.title.slice(0, 180) : "Web source",
-              uri: chunk.web.uri.slice(0, 2000)
-            }))
-        : []
-    } : null;
-
     return send(res, 200, { text, grounding });
   } catch (_) {
     return send(res, 502, { error: "MARCOS could not reach the AI service. Please try again shortly." });
