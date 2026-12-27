@@ -540,6 +540,13 @@ textarea::placeholder { color:#7e8984 !important; }
 .console-output { max-height:min(65vh,620px) !important; overflow:auto !important; }
 /* Keep generated plots fully visible without letting them dominate the workspace. */
 .console-output img { display:block; max-width:100%; max-height:60vh; width:auto; height:auto; object-fit:contain; margin:12px auto; }
+.md-table-wrap { width:100%; overflow-x:auto; border:1px solid #35413b; border-radius:8px; }
+.md-table { width:100%; border-collapse:collapse; min-width:420px; font: .88rem/1.55 Inter,system-ui,sans-serif; }
+.md-table th,.md-table td { padding:.7rem .85rem; text-align:left; vertical-align:top; border-bottom:1px solid #303a35; }
+.md-table th { color:#dce7e0; background:#202925; font-weight:650; }
+.md-table td { color:#d2dbd5; }
+.md-table tr:last-child td { border-bottom:0; }
+
 @media(max-width:720px) {
  .shell,.shell.sidebar-collapsed { grid-template-columns:minmax(0,1fr) !important; }
  .sidebar { position:relative !important; height:auto !important; padding:1rem !important; border-right:0 !important; border-bottom:1px solid #29312f !important; }
@@ -792,6 +799,17 @@ function renderMarkdown(md, targetContainer = document.getElementById('responseB
     if (/^## /.test(line))  { blocks.push({ type: 'h2', content: line.slice(3) }); i++; continue; }
     if (/^# /.test(line))   { blocks.push({ type: 'h1', content: line.slice(2) }); i++; continue; }
 
+    // Markdown tables
+    if (line.includes('|') && i + 1 < lines.length && /^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$/.test(lines[i + 1])) {
+      const cells = value => value.trim().replace(/^\\|/, '').replace(/\\|$/, '').split('|').map(cell => cell.trim());
+      const headers = cells(line);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) { rows.push(cells(lines[i])); i++; }
+      blocks.push({ type:'table', headers, rows });
+      continue;
+    }
+
     // HR
     if (/^---+$/.test(line.trim())) { blocks.push({ type: 'hr' }); i++; continue; }
 
@@ -834,6 +852,20 @@ function renderMarkdown(md, targetContainer = document.getElementById('responseB
       case 'h2': el = document.createElement('div'); el.className='md-h2'; el.innerHTML=inlineFormat(block.content); break;
       case 'h3': el = document.createElement('div'); el.className='md-h3'; el.innerHTML=inlineFormat(block.content); break;
       case 'hr': el = document.createElement('hr'); el.className='md-hr'; break;
+      case 'table': {
+        const wrap = document.createElement('div'); wrap.className='md-table-wrap';
+        const table = document.createElement('table'); table.className='md-table';
+        const thead = document.createElement('thead'), headRow = document.createElement('tr');
+        block.headers.forEach(value => { const th=document.createElement('th'); th.innerHTML=inlineFormat(value); headRow.appendChild(th); });
+        thead.appendChild(headRow); table.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        block.rows.forEach(row => {
+          const tr=document.createElement('tr');
+          block.headers.forEach((_, index) => { const td=document.createElement('td'); td.innerHTML=inlineFormat(row[index] || ''); tr.appendChild(td); });
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody); wrap.appendChild(table); el=wrap; break;
+      }
       case 'blockquote': el=document.createElement('div'); el.className='md-blockquote'; el.innerHTML=inlineFormat(block.content); break;
       case 'ul': {
         el = document.createElement('ul'); el.className='md-ul';
