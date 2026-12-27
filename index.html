@@ -1470,7 +1470,8 @@ async function callGemini(model, parts, history = []) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
-contents: [...history, { role: 'user', parts }]
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      contents: [...history, { role: 'user', parts }]
     })
   });
   const data = await res.json().catch(() => ({}));
