@@ -537,7 +537,9 @@ textarea::placeholder { color:#7e8984 !important; }
 .code-editor:focus { box-shadow:inset 0 0 0 1px #91a99d !important; }
 .preview-iframe { height:clamp(460px,68vh,760px) !important; background:#fff !important; }
 .run-output { background:#121816 !important; border-color:#35413b !important; }
-.console-output { max-height:400px !important; }
+.console-output { max-height:min(65vh,620px) !important; overflow:auto !important; }
+/* Keep generated plots fully visible without letting them dominate the workspace. */
+.console-output img { display:block; max-width:100%; max-height:60vh; width:auto; height:auto; object-fit:contain; margin:12px auto; }
 @media(max-width:720px) {
  .shell,.shell.sidebar-collapsed { grid-template-columns:minmax(0,1fr) !important; }
  .sidebar { position:relative !important; height:auto !important; padding:1rem !important; border-right:0 !important; border-bottom:1px solid #29312f !important; }
@@ -1212,7 +1214,7 @@ function runCodeBlock(lang, code, outputDiv) {
         const img = document.createElement('img');
         img.alt = 'Python plot ' + (index + 1);
         img.src = 'data:image/png;base64,' + data;
-        img.style.cssText = 'display:block;max-width:100%;height:auto;margin:12px 0;border:1px solid #35413b;border-radius:8px;background:#fff;';
+        img.style.cssText = 'display:block;width:auto;max-width:100%;height:auto;max-height:60vh;object-fit:contain;margin:12px auto;border:1px solid #35413b;border-radius:8px;background:#fff;';
         consoleDiv.appendChild(img);
       });
       if (!lines.length && !images.length) {
