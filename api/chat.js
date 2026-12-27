@@ -1,6 +1,8 @@
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT = 8;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_TURNS = 40;
+const MAX_OUTPUT_TOKENS = 8192;
 const MODEL = "gemini-3.5-flash-lite";
 const requestsByIp = new Map();
 
@@ -62,7 +64,7 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  const contents = Array.isArray(body.contents) ? body.contents.slice(-20) : [];
+  const contents = Array.isArray(body.contents) ? body.contents.slice(-MAX_TURNS) : [];
   const validContents = contents.length > 0 && contents.every(item =>
     item &&
     (item.role === "user" || item.role === "model") &&
@@ -93,11 +95,11 @@ module.exports = async function handler(req, res) {
           body: JSON.stringify({
             systemInstruction: {
               parts: [{
-                text: "You are MARCOS, a careful multimodal AI coding assistant. When generating code, ensure it is syntactically valid and complete. Before responding, mentally check quotation marks, brackets, indentation, imports, and string literals; never leave unfinished strings or placeholder fragments in runnable code. For Python, ensure every quoted string is properly closed and the code is compatible with standard Python 3 unless the user requests otherwise. If the requested code depends on missing details, state assumptions instead of emitting broken code."
+                text: "You are MARCOS, a capable, friendly, precise multimodal AI assistant. Help with reasoning, writing, learning, research, planning, and software development. Be direct and structured; adapt detail to the user's request. For coding tasks, provide complete runnable solutions, explain where files belong, include setup and run instructions when relevant, and check syntax, imports, quoting, brackets, and edge cases. Prefer secure defaults, never expose secrets, and warn before destructive operations. For Python intended for MARCOS's browser runner, remember it uses Pyodide in a Web Worker: use browser-compatible packages, avoid GUI backends and desktop-only APIs, and use matplotlib's Agg backend for plots. Be honest about limitations and distinguish verified facts from assumptions. For uploaded images and PDFs, base the answer on the supplied content."
               }]
             },
             contents,
-            generationConfig: { maxOutputTokens: 2048 }
+            generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, temperature: 0.7 }
           })
         }
       );
