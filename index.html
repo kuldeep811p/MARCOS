@@ -658,6 +658,26 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
 .history-delete-btn:hover { background:#292a31; border-color:#454650; color:#f0f0f2; opacity:1; }
 .history-delete-btn:focus-visible { outline:2px solid #aaa; outline-offset:2px; }
 
+
+/* Optional live web search control */
+.web-search-toggle {
+  margin-left:auto; display:inline-flex; align-items:center; gap:.5rem;
+  color:#d8d8d8; font:500 .75rem Inter,system-ui,sans-serif; cursor:pointer;
+  white-space:nowrap; user-select:none;
+}
+.web-search-toggle input { accent-color:#fff; width:15px; height:15px; cursor:pointer; }
+.topbar .topbar-pill { margin-left:0; }
+.grounding-sources { margin-top:1rem; padding-top:.85rem; border-top:1px solid #333; }
+.grounding-sources-title { color:#aaa; font:600 .72rem Inter,system-ui,sans-serif; margin-bottom:.55rem; }
+.grounding-sources-list { display:flex; flex-wrap:wrap; gap:.5rem; padding:0; list-style:none; }
+.grounding-sources-list a { display:inline-block; color:#eee; background:#151515; border:1px solid #383838; border-radius:7px; padding:.42rem .65rem; font: .72rem Inter,system-ui,sans-serif; text-decoration:none; }
+.grounding-sources-list a:hover { background:#222; border-color:#888; }
+.search-suggestions-frame { display:block; width:100%; min-height:92px; border:0; margin-top:.85rem; background:transparent; color-scheme:light; }
+@media(max-width:720px) {
+  .web-search-toggle { margin-left:auto; font-size:.7rem; }
+  .topbar-breadcrumb { display:none; }
+}
+
 </style>
 </head>
 <body>
@@ -690,6 +710,10 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
   <div class="topbar">
     <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Hide sidebar" title="Hide sidebar">☰</button>
     <span class="topbar-breadcrumb">MARCOS / workspace</span>
+    <label class="web-search-toggle" title="Allow MARCOS to search the web for current information">
+      <input id="webSearchToggle" type="checkbox" />
+      <span>Web search</span>
+    </label>
     <span class="topbar-pill">● Live</span>
   </div>
 
@@ -1474,6 +1498,7 @@ function renderConversation() {
     } else {
       content.className = 'response-body';
       renderMarkdown(message.content, content);
+      if (message.grounding) renderGrounding(message.grounding, content);
     }
     card.appendChild(content);
     thread.appendChild(card);
@@ -1516,10 +1541,10 @@ function startNewConversation() {
   renderHistory();
   document.getElementById('textPrompt').focus();
 }
-function addConversationTurn(userText, assistantText) {
+function addConversationTurn(userText, assistantText, grounding = null) {
   const chat = ensureConversation(userText);
   chat.messages.push({ role: 'user', content: userText });
-  chat.messages.push({ role: 'assistant', content: assistantText });
+  chat.messages.push({ role: 'assistant', content: assistantText, grounding });
   chat.updatedAt = Date.now();
   conversations = [chat, ...conversations.filter(c => c.id !== chat.id)].slice(0, MAX_CONVERSATIONS);
   saveConversations();
@@ -1570,8 +1595,8 @@ renderHistory();
 /* ════════════════════════════════════════════════════════════
    SHOW / HIDE RESPONSE
 ════════════════════════════════════════════════════════════ */
-function showResponse(md, userText) {
-  addConversationTurn(userText, md);
+function showResponse(md, userText, grounding = null) {
+  addConversationTurn(userText, md, grounding);
   document.getElementById('responseWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -1587,19 +1612,71 @@ document.getElementById('copyAllBtn').addEventListener('click', () => {
 /* ════════════════════════════════════════════════════════════
    GEMINI API
 ════════════════════════════════════════════════════════════ */
-async function callGemini(model, parts, history = []) {
+const WEB_SEARCH_KEY = 'marcos.websearch.enabled';
+const webSearchToggle = document.getElementById('webSearchToggle');
+try { webSearchToggle.checked = localStorage.getItem(WEB_SEARCH_KEY) === '1'; } catch (_) {}
+webSearchToggle.addEventListener('change', () => {
+  try { localStorage.setItem(WEB_SEARCH_KEY, webSearchToggle.checked ? '1' : '0'); } catch (_) {}
+});
+
+function renderGrounding(grounding, target) {
+  if (!grounding || !target) return;
+
+  if (typeof grounding.searchEntryPoint === 'string' && grounding.searchEntryPoint.length) {
+    const frame = document.createElement('iframe');
+    frame.className = 'search-suggestions-frame';
+    frame.title = 'Google Search suggestions';
+    frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+    frame.srcdoc = grounding.searchEntryPoint;
+    target.appendChild(frame);
+  }
+
+  const sources = Array.isArray(grounding.groundingChunks) ? grounding.groundingChunks : [];
+  const unique = [];
+  const seen = new Set();
+  sources.forEach(source => {
+    if (!source || typeof source.uri !== 'string' || !/^https:\/\//i.test(source.uri) || seen.has(source.uri)) return;
+    seen.add(source.uri);
+    unique.push(source);
+  });
+  if (!unique.length) return;
+
+  const section = document.createElement('section');
+  section.className = 'grounding-sources';
+  const heading = document.createElement('div');
+  heading.className = 'grounding-sources-title';
+  heading.textContent = 'Sources';
+  section.appendChild(heading);
+  const list = document.createElement('ul');
+  list.className = 'grounding-sources-list';
+  unique.forEach(source => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = source.uri;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = source.title || 'Open source';
+    item.appendChild(link);
+    list.appendChild(item);
+  });
+  section.appendChild(list);
+  target.appendChild(section);
+}
+
+async function callGemini(model, parts, history = [], webSearch = false) {
   const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
+      webSearch: webSearch === true,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
       contents: [...history, { role: 'user', parts }]
     })
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || `Request failed (HTTP ${res.status})`);
-  return data.text || '(empty response)';
+  return { text: data.text || '(empty response)', grounding: data.grounding || null };
 }
 
 function fileToBase64(file) {
@@ -1634,8 +1711,8 @@ const prompt = document.getElementById('textPrompt').value.trim();
   if (!prompt) return showStatus('⚠ Enter a prompt before running.', 'warning');
   setLoading('runText','spinText', true);
   try {
-    const result = await callGemini(model, [{ text: prompt }], buildGeminiHistory());
-    showResponse(result, prompt);
+    const result = await callGemini(model, [{ text: prompt }], buildGeminiHistory(), webSearchToggle.checked);
+    showResponse(result.text, prompt, result.grounding);
   } catch(e) { showStatus('✖ ' + e.message); }
   finally { setLoading('runText','spinText', false); }
 });
@@ -1663,8 +1740,8 @@ const prompt = document.getElementById('filePrompt').value.trim();
     }
     if (prompt) parts.push({ text: prompt });
     const userText = [file ? '[Attached file: ' + file.name + ']' : '', prompt].filter(Boolean).join('\n');
-    const result = await callGemini(model, parts, buildGeminiHistory());
-    showResponse(result, userText);
+    const result = await callGemini(model, parts, buildGeminiHistory(), webSearchToggle.checked);
+    showResponse(result.text, userText, result.grounding);
   } catch(e) { showStatus('✖ ' + e.message); }
   finally { setLoading('runFile','spinFile', false); }
 });
