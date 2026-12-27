@@ -2,15 +2,23 @@
 
 **MARCOS** is a browser-based AI workspace powered by Google Gemini. Visitors can use the public deployment without supplying their own API key; the Gemini key stays on the server.
 
-[Launch the live demo](https://marcos-aub9ibee7-kuldeep-parmar-s-projects.vercel.app/)
+[Launch the live demo](https://marcos-mocha.vercel.app/)
 
 ## Features
 
 - Chat with Gemini 3.5 Flash-Lite without entering a personal API key.
+- Optional Google Search grounding for current information, with Google-provided search suggestions and source links.
 - Text prompts and supported image/PDF uploads.
-- Local conversation history in the visitor's browser.
-- Formatted responses with code blocks.
+- Local conversation history with search, export, and per-chat deletion.
+- Formatted responses, editable code blocks, and browser-based code execution.
 - Server-side API-key handling so the provider key is not exposed to browser JavaScript.
+
+## Important usage notes
+
+- Web search is optional. Visitors turn it on with the **Web search** switch; it is off by default.
+- The project owner supplies the Gemini API key and is responsible for provider usage, quotas, and any applicable charges. Public access does not mean unlimited free usage.
+- MARCOS uses a hosted Gemini model; it is not a foundation model trained from scratch by this repository. Model quality and capabilities depend on the configured provider model and its available tools.
+- Conversations are stored in each visitor's browser, not in a shared account or cloud memory.
 
 ## Deployment
 
