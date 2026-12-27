@@ -552,6 +552,17 @@ textarea::placeholder { color:#7e8984 !important; }
 }
 
 .status-msg.thinking { display:block; color:#b9c9c0; background:#1b2420; border:1px solid #3a4b42; padding:.75rem 1rem; border-radius:8px; }
+/* Workspace quality-of-life controls */
+.history-search { width:100%; padding:.65rem .75rem; border:1px solid #35413b; border-radius:8px; background:#1b2220; color:#e7e9e8; font: .78rem Inter,system-ui,sans-serif; outline:none; }
+.history-search:focus { border-color:#91a99d; box-shadow:0 0 0 3px rgba(145,169,157,.1); }
+.workspace-actions { display:flex; align-items:center; gap:.5rem; }
+.workspace-btn { border:1px solid #3a4640; border-radius:6px; background:#1a211e; color:#c5d0ca; padding:.38rem .7rem; font:500 .65rem Inter,system-ui,sans-serif; cursor:pointer; }
+.workspace-btn:hover { border-color:#91a99d; color:#edf1ef; background:#222d28; }
+.run-output { min-width:0; max-width:100%; }
+.console-output { min-width:0; overflow-wrap:anywhere; }
+.console-output img { display:block; max-width:100%; max-height:60vh; width:auto; height:auto; object-fit:contain; margin:12px auto; }
+@media(max-width:720px) { .workspace-actions { flex-wrap:wrap; } .history-search { font-size:16px; } }
+
 </style>
 </head>
 <body>
@@ -565,6 +576,7 @@ textarea::placeholder { color:#7e8984 !important; }
   <div class="sidebar-section chat-nav">
     <button class="new-chat-btn" id="newChatBtn" type="button">＋ New conversation</button>
     <div class="sidebar-label">Recent conversations</div>
+    <input class="history-search" id="historySearch" type="search" placeholder="Search conversations…" aria-label="Search conversations" />
     <div class="history-list" id="historyList" aria-live="polite"></div>
     <p class="history-note">Free access is provided by MARCOS. Conversations stay in this browser.</p>
   </div>
@@ -634,7 +646,10 @@ textarea::placeholder { color:#7e8984 !important; }
   <div class="response-wrap" id="responseWrap">
     <div class="response-header">
       <span class="response-tag">↳ marcos response</span>
-      <button class="copy-all-btn" id="copyAllBtn">Copy all</button>
+      <div class="workspace-actions">
+        <button class="workspace-btn" id="exportChatBtn" type="button">Export chat</button>
+        <button class="copy-all-btn" id="copyAllBtn">Copy all</button>
+      </div>
     </div>
     <div class="response-body" id="responseBody"></div>
   </div>
@@ -1284,14 +1299,16 @@ function renderHistory() {
   const list = document.getElementById('historyList');
   if (!list) return;
   list.innerHTML = '';
-  if (!conversations.length) {
+  const search = (document.getElementById('historySearch')?.value || '').trim().toLowerCase();
+  const visibleConversations = conversations.filter(chat => !search || (chat.title || '').toLowerCase().includes(search) || chat.messages.some(m => String(m.content || '').toLowerCase().includes(search)));
+  if (!visibleConversations.length) {
     const empty = document.createElement('div');
     empty.className = 'history-empty';
-    empty.textContent = 'Your conversations will appear here.';
+    empty.textContent = search ? 'No matching conversations.' : 'Your conversations will appear here.';
     list.appendChild(empty);
     return;
   }
-  conversations.forEach(chat => {
+  visibleConversations.forEach(chat => {
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'history-item' + (chat.id === currentConversationId ? ' active' : '');
@@ -1359,6 +1376,25 @@ function buildGeminiHistory() {
   return chat ? chat.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) : [];
 }
 document.getElementById('newChatBtn').addEventListener('click', startNewConversation);
+document.getElementById('historySearch').addEventListener('input', renderHistory);
+document.getElementById('exportChatBtn').addEventListener('click', () => {
+  const chat = currentConversation();
+  if (!chat || !chat.messages.length) { showStatus('There is no conversation to export yet.', 'warning'); return; }
+  const markdown = '# ' + (chat.title || 'MARCOS conversation') + '\n\n' +
+    chat.messages.map(m => (m.role === 'user' ? '## You' : '## MARCOS') + '\n\n' + m.content).join('\n\n---\n\n');
+  const blobUrl = URL.createObjectURL(new Blob([markdown], {type:'text/markdown;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = (chat.title || 'marcos-conversation').replace(/[^a-z0-9-_]+/gi,'-').slice(0,48) + '.md';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+});
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    document.getElementById('historySearch').focus();
+  }
+});
 
 const shellElement = document.querySelector('.shell');
 const sidebarToggle = document.getElementById('sidebarToggle');
