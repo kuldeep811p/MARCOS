@@ -1138,7 +1138,7 @@ function runCodeBlock(lang, code, outputDiv) {
           await pyodide.runPythonAsync(code);
           let images = [];
           try {
-            images = await pyodide.runPythonAsync([
+            const imageProxy = await pyodide.runPythonAsync([
               "import io, base64",
               "_out = []",
               "try:",
@@ -1151,6 +1151,11 @@ function runCodeBlock(lang, code, outputDiv) {
               "    pass",
               "_out"
             ].join("\\n"));
+            try {
+              images = imageProxy.toJs();
+            } finally {
+              imageProxy.destroy();
+            }
           } catch (_) {}
           self.postMessage({ ok: true, lines, images });
         } catch (error) {
