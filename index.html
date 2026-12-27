@@ -800,8 +800,8 @@ function renderMarkdown(md, targetContainer = document.getElementById('responseB
     if (/^# /.test(line))   { blocks.push({ type: 'h1', content: line.slice(2) }); i++; continue; }
 
     // Markdown tables
-    if (line.includes('|') && i + 1 < lines.length && /^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$/.test(lines[i + 1])) {
-      const cells = value => value.trim().replace(/^\\|/, '').replace(/\\|$/, '').split('|').map(cell => cell.trim());
+    if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i + 1])) {
+      const cells = value => value.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim());
       const headers = cells(line);
       i += 2;
       const rows = [];
