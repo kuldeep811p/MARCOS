@@ -646,6 +646,18 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
   .tabs { padding-left:1.2rem !important; padding-right:1.2rem !important; }
 }
 
+
+/* Per-conversation delete controls */
+.history-row { display:flex; align-items:center; gap:.25rem; min-width:0; }
+.history-row .history-item { flex:1; min-width:0; }
+.history-delete-btn {
+  flex:0 0 30px; width:30px; height:30px; border:1px solid transparent;
+  border-radius:7px; background:transparent; color:#92939d;
+  font:1.15rem/1 Arial,sans-serif; cursor:pointer; opacity:.65;
+}
+.history-delete-btn:hover { background:#292a31; border-color:#454650; color:#f0f0f2; opacity:1; }
+.history-delete-btn:focus-visible { outline:2px solid #aaa; outline-offset:2px; }
+
 </style>
 </head>
 <body>
@@ -1417,13 +1429,29 @@ function renderHistory() {
     return;
   }
   visibleConversations.forEach(chat => {
+    const row = document.createElement('div');
+    row.className = 'history-row';
+
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'history-item' + (chat.id === currentConversationId ? ' active' : '');
     item.textContent = chat.title || 'Untitled conversation';
     item.title = item.textContent;
     item.addEventListener('click', () => openConversation(chat.id));
-    list.appendChild(item);
+
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'history-delete-btn';
+    deleteButton.textContent = '×';
+    deleteButton.title = 'Delete conversation';
+    deleteButton.setAttribute('aria-label', 'Delete conversation: ' + item.textContent);
+    deleteButton.addEventListener('click', event => {
+      event.stopPropagation();
+      deleteConversation(chat.id);
+    });
+
+    row.append(item, deleteButton);
+    list.appendChild(row);
   });
 }
 function renderConversation() {
@@ -1451,6 +1479,25 @@ function renderConversation() {
     thread.appendChild(card);
   });
   wrap.classList.add('visible');
+}
+function deleteConversation(id) {
+  const chat = conversations.find(item => item.id === id);
+  if (!chat) return;
+  if (!window.confirm('Delete "' + (chat.title || 'this conversation') + '"? This cannot be undone.')) return;
+
+  conversations = conversations.filter(item => item.id !== id);
+  if (currentConversationId === id) {
+    currentConversationId = null;
+    hideResponse();
+  }
+  saveConversations();
+  renderHistory();
+  if (currentConversationId === null) {
+    const thread = document.getElementById('responseBody');
+    if (thread) thread.innerHTML = '';
+    const wrap = document.getElementById('responseWrap');
+    if (wrap) wrap.classList.remove('visible');
+  }
 }
 function openConversation(id) {
   currentConversationId = id;
