@@ -4,7 +4,6 @@
 
 [Launch the live demo](https://marcos-mocha.vercel.app/)
 
-
 ## Features
 
 - Chat with Gemini 3.5 Flash-Lite without entering a personal API key.
