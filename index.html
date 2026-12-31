@@ -1302,8 +1302,9 @@ function runCodeBlock(lang, code, outputDiv, stdinText = '') {
           }
           const lines = [];
           const add = (kind, text) => {
-            const value = String(text);
-            lines.push({ type: kind, text: value.slice(0, 4000) });
+            const item = { type: kind, text: String(text).slice(0, 4000) };
+            lines.push(item);
+            self.postMessage({ type: 'output', item });
           };
           pyodide.setStdout({ batched: text => add('log', text) });
           pyodide.setStderr({ batched: text => add('error', text) });
@@ -1391,12 +1392,24 @@ function runCodeBlock(lang, code, outputDiv, stdinText = '') {
       line.textContent = 'Execution timed out after 20 seconds. Try a smaller program.';
       consoleDiv.appendChild(line);
     }, 20000);
+    let streamedLines = 0;
     worker.onmessage = event => {
       if (finished) return;
+      const result = event.data || {};
+      if (result.type === 'output' && result.item) {
+        if (streamedLines === 0) consoleDiv.textContent = '';
+        if (streamedLines < 100) {
+          const line = document.createElement('div');
+          line.className = result.item.type === 'error' ? 'console-error' : 'console-log';
+          line.textContent = result.item.text;
+          consoleDiv.appendChild(line);
+          streamedLines++;
+          consoleDiv.scrollTop = consoleDiv.scrollHeight;
+        }
+        return;
+      }
       clearTimeout(timeout);
       finish();
-      consoleDiv.innerHTML = '';
-      const result = event.data || {};
       const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
       lbl.textContent = result.ok ? '✓ Python finished · ' + elapsed + 's' : '✕ Python failed · ' + elapsed + 's';
       if (!result.ok) {
@@ -1425,12 +1438,6 @@ function runCodeBlock(lang, code, outputDiv, stdinText = '') {
         consoleDiv.textContent = '(Program finished with no output)';
         return;
       }
-      lines.slice(0, 100).forEach(item => {
-        const line = document.createElement('div');
-        line.className = item.type === 'error' ? 'console-error' : 'console-log';
-        line.textContent = item.text;
-        consoleDiv.appendChild(line);
-      });
       if (lines.length > 100) {
         const note = document.createElement('div');
         note.className = 'console-warn';
