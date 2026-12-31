@@ -1289,10 +1289,12 @@ function runCodeBlock(lang, code, outputDiv, stdinText = '') {
     consoleDiv.textContent = 'Loading Python runtime…';
     outputDiv.appendChild(consoleDiv);
 
+    const startedAt = performance.now();
     const workerSource = `
       let pyodide;
       self.onmessage = async (event) => {
         const code = event.data.code;
+        let stage = 'starting the Python runtime';
         try {
           if (!pyodide) {
             importScripts('https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js');
@@ -1314,15 +1316,18 @@ function runCodeBlock(lang, code, outputDiv, stdinText = '') {
           // Automatically load every import supported by the official Pyodide package repository.
           // This covers the full browser-compatible package catalog, not only a hard-coded shortlist.
           if (typeof pyodide.loadPackagesFromImports === 'function') {
+            stage = 'checking and loading Python imports';
             add('log', 'Checking imports and loading available Python libraries…');
             await pyodide.loadPackagesFromImports(code);
           }
 
           // Use a non-GUI backend: this Python runtime runs inside a Web Worker.
+          stage = 'running your Python code';
           if (/(^|\\n)\\s*(?:import\\s+matplotlib|from\\s+matplotlib)/.test(code)) {
             await pyodide.runPythonAsync("import matplotlib; matplotlib.use('Agg', force=True)");
           }
           await pyodide.runPythonAsync(code);
+          stage = 'collecting generated plots';
           let images = [];
           try {
             const imageProxy = await pyodide.runPythonAsync([
@@ -1346,7 +1351,13 @@ function runCodeBlock(lang, code, outputDiv, stdinText = '') {
           } catch (_) {}
           self.postMessage({ ok: true, lines, images });
         } catch (error) {
-          self.postMessage({ ok: false, error: error && error.message ? error.message : String(error) });
+          self.postMessage({
+            ok: false,
+            stage,
+            name: error && error.name ? error.name : 'PythonError',
+            error: error && error.message ? error.message : String(error),
+            traceback: error && error.stack ? String(error.stack) : ''
+          });
         }
       };
     `;
@@ -1386,11 +1397,19 @@ function runCodeBlock(lang, code, outputDiv, stdinText = '') {
       finish();
       consoleDiv.innerHTML = '';
       const result = event.data || {};
+      const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
+      lbl.textContent = result.ok ? '✓ Python finished · ' + elapsed + 's' : '✕ Python failed · ' + elapsed + 's';
       if (!result.ok) {
-        const line = document.createElement('div');
-        line.className = 'console-error';
-        line.textContent = 'Python error: ' + (result.error || 'Unknown execution error');
-        consoleDiv.appendChild(line);
+        const heading = document.createElement('div');
+        heading.className = 'console-error';
+        heading.textContent = (result.name || 'PythonError') + ' while ' + (result.stage || 'executing') + ': ' + (result.error || 'Unknown execution error');
+        consoleDiv.appendChild(heading);
+        if (result.traceback && result.traceback !== result.error) {
+          const trace = document.createElement('pre');
+          trace.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;color:#f0a5a5;padding:.6rem 0;';
+          trace.textContent = result.traceback;
+          consoleDiv.appendChild(trace);
+        }
         return;
       }
       const lines = Array.isArray(result.lines) ? result.lines : [];
@@ -1423,6 +1442,7 @@ function runCodeBlock(lang, code, outputDiv, stdinText = '') {
       if (finished) return;
       clearTimeout(timeout);
       finish();
+      lbl.textContent = '✕ Python runtime error';
       consoleDiv.innerHTML = '';
       const line = document.createElement('div');
       line.className = 'console-error';
