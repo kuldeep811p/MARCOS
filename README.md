@@ -10,7 +10,7 @@
 - Optional Google Search grounding for current information, with Google-provided search suggestions and source links.
 - Text prompts and supported image/PDF uploads.
 - Local conversation history with search, export, and per-chat deletion.
-- Formatted responses, editable code blocks, and browser-based code execution.
+- Formatted responses, editable code blocks, and browser-based code execution with Python standard input (`input()`).
 - Server-side API-key handling so the provider key is not exposed to browser JavaScript.
 
 ## Important usage notes

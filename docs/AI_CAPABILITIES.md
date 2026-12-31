@@ -12,7 +12,7 @@ Training a competitive general-purpose model from scratch would require a large 
 - Image and PDF input.
 - Optional Google Search grounding for questions that need current public information.
 - Source links and Google's required Search Suggestions display when grounding metadata is returned.
-- Browser-based code execution for supported languages and packages.
+- Browser-based code execution for supported languages and packages, including Python `input()` through a standard-input field (one line per call).
 - Local conversation history, search, export, and deletion.
 
 ## Public access and cost
