@@ -1039,6 +1039,25 @@ function buildCodeBlock(lang, code) {
   editor.setAttribute('aria-label', (lang || 'code') + ' source code');
   editor.spellcheck = false;
   editor.value = code;
+
+  // Python programs can receive standard input through this small terminal field.
+  let stdinInput = null;
+  if (['python', 'py'].includes((lang || '').toLowerCase())) {
+    const inputWrap = document.createElement('div');
+    inputWrap.style.cssText = 'padding:.7rem 1rem;background:#111009;border-top:1px solid #2e2c28;';
+    const inputLabel = document.createElement('label');
+    inputLabel.textContent = 'PROGRAM INPUT · ONE LINE PER input() CALL';
+    inputLabel.style.cssText = 'display:block;margin-bottom:.45rem;color:#9a9388;font: .58rem var(--mono);letter-spacing:.08em;';
+    stdinInput = document.createElement('textarea');
+    stdinInput.className = 'code-stdin';
+    stdinInput.setAttribute('aria-label', 'Python standard input, one line per input call');
+    stdinInput.placeholder = 'Example: enter one value per line';
+    stdinInput.spellcheck = false;
+    stdinInput.style.cssText = 'display:block;width:100%;min-height:58px;resize:vertical;padding:.55rem .7rem;border:1px solid #39352d;border-radius:3px;background:#1a1916;color:#d4d1cb;font: .76rem/1.5 var(--mono);';
+    inputWrap.append(inputLabel, stdinInput);
+    wrap.appendChild(inputWrap);
+  }
+
   editor.addEventListener('keydown', event => {
     if (event.key === 'Tab') {
       event.preventDefault();
@@ -1047,7 +1066,7 @@ function buildCodeBlock(lang, code) {
     }
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && runnable) {
       event.preventDefault();
-      runCodeBlock(lang, editor.value, outputDiv);
+      runCodeBlock(lang, editor.value, outputDiv, stdinInput ? stdinInput.value : '');
     }
   });
   wrap.appendChild(editor);
@@ -1088,7 +1107,7 @@ function buildCodeBlock(lang, code) {
     const runBtn = document.createElement('button');
     runBtn.className = 'code-action-btn run-code-btn';
     runBtn.textContent = (lang || '').toLowerCase() === 'json' ? '▶ Format / Preview' : '▶ Run';
-    runBtn.addEventListener('click', () => runCodeBlock(lang, editor.value, outputDiv));
+    runBtn.addEventListener('click', () => runCodeBlock(lang, editor.value, outputDiv, stdinInput ? stdinInput.value : ''));
     actions.appendChild(runBtn);
   }
 
@@ -1107,7 +1126,7 @@ function buildCodeBlock(lang, code) {
 /* ════════════════════════════════════════════════════════════
    CODE RUNNER
 ════════════════════════════════════════════════════════════ */
-function runCodeBlock(lang, code, outputDiv) {
+function runCodeBlock(lang, code, outputDiv, stdinText = '') {
   const L = (lang || '').toLowerCase();
   outputDiv.innerHTML = '';
 
@@ -1286,6 +1305,11 @@ function runCodeBlock(lang, code, outputDiv) {
           };
           pyodide.setStdout({ batched: text => add('log', text) });
           pyodide.setStderr({ batched: text => add('error', text) });
+          const stdinLines = String(event.data.stdinText || '').replace(/\\r\\n?/g, '\\n').split('\\n');
+          let stdinIndex = 0;
+          pyodide.setStdin({
+            stdin: () => stdinIndex < stdinLines.length ? stdinLines[stdinIndex++] : null
+          });
 
           // Automatically load every import supported by the official Pyodide package repository.
           // This covers the full browser-compatible package catalog, not only a hard-coded shortlist.
@@ -1405,7 +1429,7 @@ function runCodeBlock(lang, code, outputDiv) {
       line.textContent = 'Python runtime could not start: ' + (event.message || 'Please check your internet connection and try again.');
       consoleDiv.appendChild(line);
     };
-    worker.postMessage({ code });
+    worker.postMessage({ code, stdinText });
   }
 }
 
