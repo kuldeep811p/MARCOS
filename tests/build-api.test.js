@@ -85,7 +85,7 @@ test("returns validated multi-file projects from the Gemini response", async () 
   try {
     const result = await invoke({ prompt: "Build a small todo app" }, "POST", { "x-forwarded-for": "test-suite" });
     assert.equal(result.status, 200);
-    assert.match(requestedUrl, /gemini-3\\.8-flash:generateContent/);
+    assert.match(requestedUrl, /gemini-3\.8-flash:generateContent/);
     assert.equal(result.payload.files.length, 2);
     assert.equal(result.payload.files[0].path, "index.html");
   } finally {
