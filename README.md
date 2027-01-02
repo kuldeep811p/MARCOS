@@ -23,7 +23,7 @@ This release is a static web-app builder. The preview supports HTML, CSS and bro
 
 ## AI and public access
 
-MARCOS runs its default coding model locally in the visitor's browser using WebLLM. No Gemini/OpenAI API key or paid inference account is required. The first build downloads the model (roughly gigabyte-scale; exact size depends on the model build) and requires a recent Chrome/Edge browser with WebGPU and sufficient device memory. Inference runs on the visitor's device. Performance and compatibility vary by hardware. The app does not send prompts to a hosted AI provider in local mode.
+MARCOS runs its default coding model locally in the visitor's browser using WebLLM. No Gemini/OpenAI API key or paid inference account is required. The first build downloads the model (roughly gigabyte-scale; exact size depends on the model build) and requires a recent Chrome/Edge browser with WebGPU and sufficient device memory (about 1.9 GB VRAM according to the model configuration). Inference runs on the visitor's device. Performance and compatibility vary by hardware. The app does not send prompts to a hosted AI provider in local mode.
 
 The builder endpoint is `api/build.js`; the general assistant endpoint is `api/chat.js`. The browser never receives provider API keys.
 
