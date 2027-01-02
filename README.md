@@ -14,7 +14,7 @@ MARCOS is inspired by modern AI app-builder workflows. It uses its own interface
 - **Code workspace:** browse files, inspect source and make direct edits.
 - **Live preview:** run generated static HTML/CSS/JavaScript in a sandboxed iframe.
 - **Build checks:** validate the project entry file and parse JavaScript syntax before testing the preview.
-- **Export:** download a JSON source bundle containing the project files.
+- **Export:** download a standard ZIP archive containing the project files.
 - **Local projects:** project history is saved in the current browser's local storage.
 
 ## Supported project runtime
