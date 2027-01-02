@@ -87,17 +87,17 @@ function showEmptyPreview(){$("previewHost").innerHTML='<div class="empty-previe
 function preview(){const p=current();if(!p?.files?.length){showEmptyPreview();return}const map=Object.fromEntries(p.files.map(f=>[f.path,f.content]));let html=map["index.html"]||"<main><h1>MARCOS app</h1></main>";html=html.replace(/<link([^>]+)href=["']([^"']+\.css)["']([^>]*)>/gi,(all,a,path,b)=>{const css=map[path];return css?"<style>"+css.replace(/<\/style/gi,"<\\/style")+"</style>":all});html=html.replace(/<script([^>]+)src=["']([^"']+\.js)["']([^>]*)><\/script>/gi,(all,a,path,b)=>{const js=map[path];return js?"<script>"+js.replace(/<\/script/gi,"<\\/script")+"<\/script>":all});if(!/<base\b/i.test(html))html=html.replace(/<head([^>]*)>/i,'<head$1><base target="_blank">');$("previewHost").innerHTML="";const frame=document.createElement("iframe");frame.className="previewframe";frame.setAttribute("sandbox","allow-scripts allow-forms allow-modals allow-popups");frame.setAttribute("title","Generated app preview");frame.srcdoc=html;frame.id="previewFrame";$("previewHost").appendChild(frame);$("previewUrl").textContent="marcos.local / "+p.name.toLowerCase().replace(/[^a-z0-9]+/g,"-")}
 function setTab(name){document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("active",p.id==="pane-"+name))}
 async function getLocalEngine(){
- if(!navigator.gpu)throw new Error("WebGPU is not available in this browser/device. Try an updated Chrome or Edge browser on a supported computer.");
+ if(!navigator.gpu)throw new Error("WebGPU is not available in this browser/device. Try an updated Chrome or Edge browser with WebGPU support and enough GPU memory.");
  if(localEngine)return localEngine;
  if(localEnginePromise)return localEnginePromise;
  localEnginePromise=(async()=>{
   $("aiStatus").textContent="DOWNLOADING LOCAL MODEL…";
   const mod=await import("https://esm.run/@mlc-ai/web-llm");
-  const model="Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC";
+  const model="Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC";
   const engine=await mod.CreateMLCEngine(model,{initProgressCallback:p=>{$("aiStatus").textContent="MODEL "+Math.round((p.progress||0)*100)+"%";}});
   localEngine=engine;$("aiStatus").textContent="LOCAL AI READY";return engine;
  })();
- try{return await localEnginePromise}catch(e){localEnginePromise=null;$("aiStatus").textContent="LOCAL MODEL UNAVAILABLE";throw new Error("Could not load the on-device AI model. Try the latest Chrome or Edge with WebGPU enabled and enough free memory. "+e.message)}
+ try{return await localEnginePromise}catch(e){localEnginePromise=null;$("aiStatus").textContent="LOCAL MODEL UNAVAILABLE";throw new Error("Could not load the on-device AI model. Try a browser/device that supports the selected WebGPU model and has enough free GPU memory. "+e.message)}
 }
 async function buildWithLocalModel(prompt,mode,files){
  const engine=await getLocalEngine();
