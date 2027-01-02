@@ -33,7 +33,7 @@ This repository uses Vercel's built-in Node.js Functions.
 
 1. Import/connect this repository to Vercel.
 2. Add `GEMINI_API_KEY` in **Project Settings → Environment Variables**.
-3. Optionally set `GEMINI_MODEL` to a model enabled for your Google AI Studio project. The current default is `gemini-3.5-flash-lite`.
+3. Optionally set `GEMINI_MODEL` to a model enabled for your Google AI Studio project. The current default is `gemini-3.8-flash`.
 4. Redeploy after changing environment variables.
 
 Optional chat provider:
