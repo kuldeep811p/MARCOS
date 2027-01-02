@@ -36,6 +36,8 @@ MARCOS is not a newly trained foundation model. It orchestrates hosted models wi
 
 ## Validation and security
 
+The Vercel function configuration allows up to 60 seconds for the AI build and chat endpoints so provider calls have room to finish before the function deadline.
+
 The builder validates prompt size, request payload size, project file count, file size, allowed extensions, and file paths. It applies an upstream timeout and avoids returning raw provider errors. Generated projects run in a sandboxed iframe.
 
 The chat endpoint validates its conversation structure and attachments and uses a best-effort per-instance rate limit. That limiter is not a durable global quota or spending cap. Configure provider-side budgets/quotas and a shared persistent limiter before promoting the app widely.
