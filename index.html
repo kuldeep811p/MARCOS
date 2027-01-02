@@ -693,7 +693,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
     <div class="sidebar-label">Recent conversations</div>
     <input class="history-search" id="historySearch" type="search" placeholder="Search conversations…" aria-label="Search conversations" />
     <div class="history-list" id="historyList" aria-live="polite"></div>
-    <p class="history-note">Free access is provided by MARCOS. Conversations stay in this browser.</p>
+    <p class="history-note">No personal API key needed. Usage depends on provider availability. Conversations stay in this browser.</p>
   </div>
   <div class="sidebar-section">
     <div class="sidebar-label">AI model</div>
@@ -746,7 +746,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
     <div>
       <div class="field-label">File (image, PDF, or text)</div>
       <div class="dropzone" id="dropzone">
-        <input type="file" id="fileInput" accept="image/*,.pdf,.txt,.md,.csv" />
+        <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.csv" />
         <span class="dropzone-icon">⊕</span>
         <div class="dropzone-text"><strong>Click to upload</strong> or drag &amp; drop<br>PNG · JPG · WebP · GIF · PDF · TXT · CSV</div>
         <div class="dropzone-filename" id="filename"></div>
@@ -1781,14 +1781,24 @@ const prompt = document.getElementById('filePrompt').value.trim();
   try {
     const parts = [];
     if (file) {
-      const b64  = await fileToBase64(file);
-      const mime = file.type || 'application/octet-stream';
-      if (mime.startsWith('image/') || mime === 'application/pdf') {
-        parts.push({ inlineData: { mimeType: mime, data: b64 } });
+      if (file.size > 2.5 * 1024 * 1024) {
+        throw new Error('Please upload a file smaller than 2.5 MB.');
+      }
+      const mime = file.type || '';
+      const extension = file.name.toLowerCase().split('.').pop();
+      const isImage = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mime);
+      const isPdf = mime === 'application/pdf' || extension === 'pdf';
+      const isText = ['txt', 'md', 'csv'].includes(extension);
+      if (!isImage && !isPdf && !isText) {
+        throw new Error('Supported files: PNG, JPG, WebP, GIF, PDF, TXT, MD, and CSV.');
+      }
+      const b64 = await fileToBase64(file);
+      if (isImage || isPdf) {
+        parts.push({ inlineData: { mimeType: isPdf ? 'application/pdf' : mime, data: b64 } });
       } else {
         const bytes = Uint8Array.from(atob(b64), char => char.charCodeAt(0));
         const decodedText = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-        parts.push({ text: `[File: ${file.name}]\n${decodedText}` });
+        parts.push({ text: `[File: ${file.name}]\\n${decodedText}` });
       }
     }
     if (prompt) parts.push({ text: prompt });
