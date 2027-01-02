@@ -2,7 +2,7 @@ const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_PROMPT = 12000;
 const MAX_FILES = 24;
 const MAX_FILE_CHARS = 45000;
-const ALLOWED = /^(index\\.html|[^.\\/][a-zA-Z0-9_./-]*\\.(html|css|js|json|md|svg|txt))$/;
+const ALLOWED_EXTENSIONS = new Set(["html", "css", "js", "json", "md", "svg", "txt"]);
 
 function send(res, status, data) {
   res.status(status);
@@ -13,21 +13,25 @@ function send(res, status, data) {
 }
 function cleanFiles(files) {
   if (!Array.isArray(files)) return [];
-  return files.slice(0, MAX_FILES).filter(f =>
-    f && typeof f.path === "string" && ALLOWED.test(f.path) &&
-    !f.path.split("/").includes("..") &&
-    typeof f.content === "string" && f.content.length <= MAX_FILE_CHARS
-  ).map(f => ({ path: f.path, content: f.content }));
+  return files.slice(0, MAX_FILES).filter(file => {
+    if (!file || typeof file.path !== "string" || typeof file.content !== "string") return false;
+    const path = file.path;
+    const ext = path.split(".").pop().toLowerCase();
+    return path.length <= 180 && /^[a-zA-Z0-9_./-]+$/.test(path) &&
+      !path.startsWith("/") && !path.includes("\\\\") &&
+      !path.split("/").includes("..") && ALLOWED_EXTENSIONS.has(ext) &&
+      file.content.length <= MAX_FILE_CHARS;
+  }).map(file => ({ path: file.path, content: file.content }));
 }
 function parseJson(text) {
-  const source = String(text || "").trim().replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "");
-  try { return JSON.parse(source); } catch (_) {
-    const match = source.match(/\\{[\\s\\S]*\\}/);
-    if (!match) throw new Error("The builder returned an invalid project response.");
-    return JSON.parse(match[0]);
+  let source = String(text || "").trim();
+  if (source.startsWith("```")) {
+    source = source.slice(source.indexOf("\n") + 1);
+    if (source.endsWith("```")) source = source.slice(0, -3).trim();
   }
+  return JSON.parse(source);
 }
-async function callGemini(prompt, contents) {
+async function callGemini(instructions, input) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw Object.assign(new Error("MARCOS builder is not configured. The owner must add GEMINI_API_KEY in Vercel."), { status: 503 });
   const controller = new AbortController();
@@ -37,9 +41,9 @@ async function callGemini(prompt, contents) {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: prompt }] },
-        contents: [{ role: "user", parts: [{ text: contents }] }],
-        generationConfig: { temperature: 0.35, maxOutputTokens: 16000, responseMimeType: "application/json" }
+        systemInstruction: { parts: [{ text: instructions }] },
+        contents: [{ role: "user", parts: [{ text: input }] }],
+        generationConfig: { temperature: 0.3, maxOutputTokens: 16000, responseMimeType: "application/json" }
       }),
       signal: controller.signal
     });
@@ -48,48 +52,48 @@ async function callGemini(prompt, contents) {
       const message = response.status === 429 ? "The AI service is busy. Wait a moment and retry." : "The AI builder could not complete this request. Check the configured Gemini model and API key.";
       throw Object.assign(new Error(message), { status: response.status === 429 ? 429 : 502 });
     }
-    const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-    if (!text) throw new Error("The AI builder returned an empty response.");
-    return text;
+    const output = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("") || "";
+    if (!output) throw new Error("The AI builder returned an empty response.");
+    return output;
   } finally { clearTimeout(timer); }
 }
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") { res.setHeader("Allow", "POST"); return send(res, 405, { error: "Method not allowed." }); }
-  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+  let bodySize = 0;
+  try { bodySize = Buffer.byteLength(JSON.stringify(body)); } catch (_) { return send(res, 400, { error: "Invalid request body." }); }
+  if (bodySize > 900000) return send(res, 413, { error: "Project context is too large. Reduce the number or size of project files." });
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   const mode = body.mode === "edit" ? "edit" : "create";
   const existing = cleanFiles(body.files);
   if (!prompt || prompt.length > MAX_PROMPT) return send(res, 400, { error: "Enter a project description (maximum 12,000 characters)." });
   if (mode === "edit" && !existing.length) return send(res, 400, { error: "There are no project files to update yet." });
-  const system = [
+  const instructions = [
     "You are MARCOS Build Engine, an expert product engineer. Return ONLY valid JSON, no markdown.",
-    "Build real, usable, polished web apps. Default to accessible responsive HTML, CSS and vanilla JavaScript.",
     "Output schema: { \"name\": string, \"summary\": string, \"plan\": [string], \"files\": [{\"path\": string, \"content\": string}], \"checks\": [string] }.",
-    "Always include index.html and every required CSS/JS asset. Use relative file paths. Keep all source self-contained except optional public CDN imports only when necessary.",
-    "Do not use server secrets, fake backend APIs, pretend authentication, or claim external services are connected. Use localStorage for demo persistence when suitable and label demo-only behavior.",
-    "Make buttons and forms actually work. Include empty, loading, success and error states where relevant. Use semantic HTML, keyboard access, responsive layout and safe DOM APIs.",
-    "For preview, the platform serves static HTML/CSS/JS files in a sandboxed iframe. Do not generate a Node server, build scripts, package installation instructions, or claim arbitrary npm dependencies work.",
-    "In edit mode, preserve existing functionality and return only changed or added files. Never delete files by omission. Explain changes in summary and list any limitations honestly.",
-    "File limits: at most 24 files, each at most 45,000 characters. Allowed extensions: html, css, js, json, md, svg, txt."
-  ].join("\\n");
-  let input = "TASK MODE: " + mode.toUpperCase() + "\\nUSER REQUEST:\\n" + prompt;
-  if (mode === "edit") input += "\\nEXISTING PROJECT FILES (preserve features; return changed files only):\\n" + JSON.stringify(existing);
+    "Build polished, responsive, accessible, working web apps using HTML, CSS and vanilla JavaScript. Include index.html and every required CSS/JS asset.",
+    "Use relative paths. Do not invent backend endpoints, credentials, connected services, or real authentication. Use localStorage for demo persistence and clearly describe demo-only behavior.",
+    "Make controls functional; include loading, empty, success and error states where relevant. Use semantic HTML, keyboard access and safe DOM APIs.",
+    "Preview supports static HTML/CSS/JS in a sandboxed iframe. Do not generate Node servers, build scripts, package installation instructions or claim arbitrary npm dependencies work.",
+    "In edit mode preserve existing features and return only changed or added files. Never delete files by omission. Include only files that actually changed.",
+    "Maximum 24 files, 45,000 characters per file. Allowed extensions: html, css, js, json, md, svg, txt."
+  ].join("\n");
+  let input = "TASK MODE: " + mode.toUpperCase() + "\nUSER REQUEST:\n" + prompt;
+  if (mode === "edit") input += "\nEXISTING PROJECT FILES (preserve features; return changed files only):\n" + JSON.stringify(existing);
   try {
-    const raw = await callGemini(system, input);
+    const raw = await callGemini(instructions, input);
     const result = parseJson(raw);
     const files = cleanFiles(result.files);
-    if (!files.some(f => f.path === "index.html")) {
-      if (mode === "create") throw new Error("The generated project is missing index.html. Please retry with a clearer request.");
-    }
+    if (mode === "create" && !files.some(file => file.path === "index.html")) throw new Error("The generated project is missing index.html. Please retry with a clearer request.");
     if (!files.length) throw new Error("No valid project files were generated. Please retry.");
     return send(res, 200, {
       name: typeof result.name === "string" ? result.name.slice(0, 80) : "Untitled project",
       summary: typeof result.summary === "string" ? result.summary.slice(0, 1200) : "Project updated.",
-      plan: Array.isArray(result.plan) ? result.plan.slice(0, 10).map(x => String(x).slice(0, 240)) : [],
+      plan: Array.isArray(result.plan) ? result.plan.slice(0, 10).map(value => String(value).slice(0, 240)) : [],
       files,
-      checks: Array.isArray(result.checks) ? result.checks.slice(0, 10).map(x => String(x).slice(0, 240)) : []
+      checks: Array.isArray(result.checks) ? result.checks.slice(0, 10).map(value => String(value).slice(0, 240)) : []
     });
   } catch (error) {
-    return send(res, error.status || 502, { error: error.name === "AbortError" ? "The build took too long. Try a smaller first version." : (error.message || "Build failed.") });
+    return send(res, error.status || 502, { error: error.name === "AbortError" ? "The build took too long. Try a smaller first version." : (error instanceof SyntaxError ? "The AI returned an invalid project format. Please retry." : error.message || "Build failed.") });
   }
 };
