@@ -23,7 +23,7 @@ This release is a static web-app builder. The preview supports HTML, CSS and bro
 
 ## AI and public access
 
-MARCOS uses a hosted Gemini model through a server-side API key. Visitors do not need to provide their own key. The project owner is responsible for provider usage, quotas, and any applicable charges; public access is not unlimited or necessarily free.
+MARCOS runs its default coding model locally in the visitor's browser using WebLLM. No Gemini/OpenAI API key or paid inference account is required. The first build downloads the model (roughly gigabyte-scale; exact size depends on the model build) and requires a recent Chrome/Edge browser with WebGPU and sufficient device memory. Inference runs on the visitor's device. Performance and compatibility vary by hardware. The app does not send prompts to a hosted AI provider in local mode.
 
 The builder endpoint is `api/build.js`; the general assistant endpoint is `api/chat.js`. The browser never receives provider API keys.
 
@@ -53,6 +53,6 @@ The build endpoint validates prompt length, project payload size, allowed file e
 ## Known limitations
 
 - Projects are stored in the visitor's browser and do not sync between devices.
-- Export currently downloads a portable JSON source bundle; it is not a one-click deployment.
+- The local model is smaller than hosted frontier models; complex prompts may need retries or a more capable device.\n- The preview supports static browser apps; it does not provide a server runtime or one-click deployment.
 - The preview sandbox is intended for static client-side projects. External integrations and backend features need separate configuration and security review.
 - Generated source must be reviewed and tested before production use.
