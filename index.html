@@ -93,9 +93,17 @@ async function getLocalEngine(){
  localEnginePromise=(async()=>{
   $("aiStatus").textContent="DOWNLOADING LOCAL MODEL…";
   const mod=await import("https://esm.run/@mlc-ai/web-llm");
-  const model="Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC";
-  const engine=await mod.CreateMLCEngine(model,{initProgressCallback:p=>{$("aiStatus").textContent="MODEL "+Math.round((p.progress||0)*100)+"%";}});
-  localEngine=engine;$("aiStatus").textContent="LOCAL AI READY";return engine;
+  const models=["Qwen2.5-Coder-0.5B-Instruct-q4f32_1-MLC","Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC"];
+  let lastError=null;
+  for(let i=0;i<models.length;i++){
+   const model=models[i];
+   try{
+    $("aiStatus").textContent=(i===0?"LOADING LIGHT MODEL…":"TRYING LARGER MODEL…");
+    const engine=await mod.CreateMLCEngine(model,{initProgressCallback:p=>{$("aiStatus").textContent="MODEL "+Math.round((p.progress||0)*100)+"%";}});
+    localEngine=engine;$("aiStatus").textContent=i===0?"LOCAL AI READY · 0.5B":"LOCAL AI READY · 1.5B";return engine;
+   }catch(e){lastError=e;$("aiStatus").textContent="MODEL RETRY…";}
+  }
+  throw lastError||new Error("No compatible local model could be loaded.");
  })();
  try{return await localEnginePromise}catch(e){localEnginePromise=null;$("aiStatus").textContent="LOCAL MODEL UNAVAILABLE";throw new Error("Could not load the on-device AI model. Try a browser/device that supports the selected WebGPU model and has enough free GPU memory. "+e.message)}
 }
