@@ -1,0 +1,8 @@
+{
+  "name": "marcos-ai-app-builder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MARCOS AI app builder",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}
