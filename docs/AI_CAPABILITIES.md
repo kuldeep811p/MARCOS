@@ -22,7 +22,7 @@ Projects needing authentication, payments, persistent shared data, private APIs,
 
 ## Model and provider
 
-The builder calls the Gemini API through `api/build.js`. The default model ID is `gemini-3.5-flash-lite`, configurable through the server-side `GEMINI_MODEL` variable. The general assistant endpoint `api/chat.js` can also use an optional OpenAI provider, configured with `OPENAI_API_KEY` and `OPENAI_MODEL`.
+The builder calls the Gemini API through `api/build.js`. The default model ID is `gemini-3.8-flash`, configurable through the server-side `GEMINI_MODEL` variable. The general assistant endpoint `api/chat.js` can also use an optional OpenAI provider, configured with `OPENAI_API_KEY` and `OPENAI_MODEL`.
 
 MARCOS is not a newly trained foundation model. It orchestrates hosted models with application code and a browser-based project workspace.
 
