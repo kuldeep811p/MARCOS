@@ -27,9 +27,13 @@ MARCOS uses a hosted Gemini model through a server-side API key. Visitors do not
 
 The builder endpoint is `api/build.js`; the general assistant endpoint is `api/chat.js`. The browser never receives provider API keys.
 
+## Development and tests
+
+Run the automated API and frontend syntax tests with `npm test` (Node.js 20 or newer).
+
 ## Deployment
 
-This repository uses Vercel's built-in Node.js Functions.
+This repository uses Vercel's built-in Node.js Functions. `vercel.json` gives the AI endpoints up to 60 seconds per request.
 
 1. Import/connect this repository to Vercel.
 2. Add `GEMINI_API_KEY` in **Project Settings → Environment Variables**.
