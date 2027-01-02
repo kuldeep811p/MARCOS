@@ -8,7 +8,7 @@ const MAX_INLINE_DATA_CHARS = 3_500_000;
 const MAX_OUTPUT_TOKENS = 8192;
 const PROVIDER_TIMEOUT_MS = 18_000;
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-6.3-astra";
 
 // This in-memory limiter is intentionally only a best-effort per-instance guard.
