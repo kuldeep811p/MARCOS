@@ -32,7 +32,7 @@ MARCOS is not a newly trained foundation model. It orchestrates hosted models wi
 - Visitors do not need to enter their own provider key.
 - Project files and project history are stored locally in each visitor's browser; they do not sync between devices.
 - The project owner is responsible for provider usage, quotas, and applicable charges. Public access is not unlimited or necessarily free.
-- Export downloads a JSON bundle of the source files. It is not a deployment or hosting action.
+- Export downloads a standard ZIP archive containing the source files. It is not a deployment or hosting action.
 
 ## Validation and security
 
