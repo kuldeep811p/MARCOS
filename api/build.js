@@ -3,6 +3,9 @@ const MAX_PROMPT = 12000;
 const MAX_FILES = 24;
 const MAX_FILE_CHARS = 45000;
 const ALLOWED_EXTENSIONS = new Set(["html", "css", "js", "json", "md", "svg", "txt"]);
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT = 4;
+const requestsByIp = new Map();
 
 function send(res, status, data) {
   res.status(status);
@@ -64,6 +67,21 @@ module.exports = async function handler(req, res) {
   try { bodySize = Buffer.byteLength(JSON.stringify(body)); } catch (_) { return send(res, 400, { error: "Invalid request body." }); }
   if (bodySize > 900000) return send(res, 413, { error: "Project context is too large. Reduce the number or size of project files." });
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  const forwarded = req.headers?.["x-vercel-forwarded-for"] || req.headers?.["x-forwarded-for"] || "unknown";
+  const clientKey = String(forwarded).split(",")[0].trim().slice(0, 100) || "unknown";
+  const now = Date.now();
+  const recent = (requestsByIp.get(clientKey) || []).filter(time => now - time < RATE_WINDOW_MS);
+  if (recent.length >= RATE_LIMIT) {
+    requestsByIp.set(clientKey, recent);
+    return send(res, 429, { error: "You've reached the short-term build limit. Please wait a minute and try again." });
+  }
+  recent.push(now);
+  requestsByIp.set(clientKey, recent);
+  if (requestsByIp.size > 2000) {
+    for (const [key, times] of requestsByIp) {
+      if (!times.length || now - times[times.length - 1] >= RATE_WINDOW_MS) requestsByIp.delete(key);
+    }
+  }
   const mode = body.mode === "edit" ? "edit" : "create";
   const existing = cleanFiles(body.files);
   if (!prompt || prompt.length > MAX_PROMPT) return send(res, 400, { error: "Enter a project description (maximum 12,000 characters)." });
