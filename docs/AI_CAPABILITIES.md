@@ -1,50 +1,48 @@
 # MARCOS AI capabilities and architecture
 
-## What powers MARCOS
+## Product direction
 
-MARCOS is an AI application, not a newly trained foundation model. It calls hosted models through private server-side API keys. The browser never receives those keys.
+MARCOS is an AI app builder with an assistant-backed build workflow:
 
-- Gemini is the default provider. The default model ID is `gemini-3.5-flash-lite`, configurable with the server-side `GEMINI_MODEL` environment variable.
-- OpenAI is an optional provider. The default model ID is `gpt-6.3-astra`, configurable with the server-side `OPENAI_MODEL` environment variable. OpenAI use requires `OPENAI_API_KEY`.
+1. Describe a product idea in natural language.
+2. Review a generated summary and implementation plan.
+3. Generate a multi-file web project.
+4. Inspect and edit individual source files.
+5. Preview the project in an isolated browser iframe.
+6. Request iterative changes using the existing project files as context.
+7. Run basic project checks and export a portable source bundle.
 
-The model IDs are deployment defaults, not a promise that every account has access to every provider model. Check the provider project’s model availability and quotas.
+The interface is designed around building and improving projects, not only chatting with an AI.
 
-Training a competitive general-purpose model from scratch would require a large curated dataset, substantial GPU compute, evaluation, safety work, and ongoing infrastructure. This repository does not claim to do that. Fine-tuning or a private knowledge base can be considered later if there is a clear dataset and budget.
+## Runtime and supported output
 
-## Available capabilities
+The current builder generates static client-side web projects using HTML, CSS, JavaScript and supporting text/configuration files. The preview sandbox runs the generated HTML/CSS/JS. It does not execute arbitrary Node.js servers, install npm packages, provision databases, or deploy apps automatically.
 
-- General chat, reasoning, writing, learning support, and coding help through the selected hosted model.
-- Image and PDF input.
-- Optional provider web-search grounding.
-- Grounding source links when the provider returns source metadata.
-- Browser-based code execution for supported languages and packages, including Python `input()` through a standard-input field (one line per call).
-- Local conversation history, search, export, and deletion.
+Projects needing authentication, payments, persistent shared data, private APIs, or third-party integrations require a separately designed and secured backend. Local browser storage is suitable only for demos or personal single-browser data, not production multi-user storage.
 
-## Public access and cost
+## Model and provider
 
-The server keeps provider keys out of browser code. Visitors do not need to supply their own key. The project owner remains responsible for provider quotas, usage, and any applicable charges. Public access does not mean unlimited or necessarily free use.
+The builder calls the Gemini API through `api/build.js`. The default model ID is `gemini-3.5-flash-lite`, configurable through the server-side `GEMINI_MODEL` variable. The general assistant endpoint `api/chat.js` can also use an optional OpenAI provider, configured with `OPENAI_API_KEY` and `OPENAI_MODEL`.
 
-The API validates request structure, supported attachment types, body size, and conversation length; it also applies a short per-IP in-memory rate limit and a provider request timeout. The in-memory limiter is best-effort and per serverless instance. It is not a durable global quota or a spending cap. Before promoting the app widely, configure provider-side budgets/quotas and add a shared persistent rate limiter.
+MARCOS is not a newly trained foundation model. It orchestrates hosted models with application code and a browser-based project workspace.
+
+## Data and public access
+
+- Provider keys remain server-side and are not sent to the browser.
+- Visitors do not need to enter their own provider key.
+- Project files and project history are stored locally in each visitor's browser; they do not sync between devices.
+- The project owner is responsible for provider usage, quotas, and applicable charges. Public access is not unlimited or necessarily free.
+- Export downloads a JSON bundle of the source files. It is not a deployment or hosting action.
+
+## Validation and security
+
+The builder validates prompt size, request payload size, project file count, file size, allowed extensions, and file paths. It applies an upstream timeout and avoids returning raw provider errors. Generated projects run in a sandboxed iframe.
+
+The chat endpoint validates its conversation structure and attachments and uses a best-effort per-instance rate limit. That limiter is not a durable global quota or spending cap. Configure provider-side budgets/quotas and a shared persistent limiter before promoting the app widely.
 
 ## Current limitations
 
-- MARCOS cannot perform every task that ChatGPT can. It only has the model capabilities and tools implemented in this project.
-- Web search covers public web content; it does not grant access to private websites or personal accounts.
-- Conversation history is stored locally in the visitor's browser and does not sync between devices.
-- Browser code execution is sandboxed and limited to browser-compatible packages; it is not a full desktop or server environment.
-- No user accounts, cross-device memory, private document library, email/calendar integrations, voice conversation, or autonomous background agent are currently implemented.
-- Provider availability, supported model IDs, quotas, latency, and pricing can change.
-
-## Sensible next development stages
-
-1. Add persistent usage controls and an owner-configurable daily budget before public promotion.
-2. Add URL reading and source-aware citations with safe URL validation.
-3. Add user-controlled document collections and retrieval-augmented generation (RAG), keeping each user's files private.
-4. Add optional accounts and encrypted cross-device conversation storage.
-5. Add carefully permissioned integrations (for example, calendar or email) only after authentication and explicit user consent.
-6. Add voice input/output and more advanced multimodal tools if hosting and provider support allow them.
-7. Evaluate the model on a repeatable test set before considering fine-tuning. Fine-tuning should improve a defined task, not be presented as making the system capable of everything.
-
-## Deployment configuration
-
-Set `GEMINI_API_KEY` in the Vercel project's server-side environment variables and redeploy. Optionally set `OPENAI_API_KEY` to enable OpenAI. Optional model overrides are `GEMINI_MODEL` and `OPENAI_MODEL`. Never put API keys in `index.html`, committed files, or public environment variables.
+- Generated code is not guaranteed correct or secure; review and test it before production use.
+- Preview support is limited to static browser-side projects.
+- No built-in user accounts, cloud project sync, database provisioning, automatic deployment, or arbitrary package installation.
+- The app builder can only perform actions implemented in this repository and should not claim otherwise.
