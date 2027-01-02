@@ -97,3 +97,5 @@ module.exports = async function handler(req, res) {
     return send(res, error.status || 502, { error: error.name === "AbortError" ? "The build took too long. Try a smaller first version." : (error instanceof SyntaxError ? "The AI returned an invalid project format. Please retry." : error.message || "Build failed.") });
   }
 };
+
+module.exports.config = { maxDuration: 60 };
