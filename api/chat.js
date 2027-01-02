@@ -6,7 +6,7 @@ const MAX_PARTS_PER_TURN = 5;
 const MAX_TEXT_CHARS = 20000;
 const MAX_INLINE_DATA_CHARS = 3_500_000;
 const MAX_OUTPUT_TOKENS = 8192;
-const PROVIDER_TIMEOUT_MS = 55_000;
+const PROVIDER_TIMEOUT_MS = 18_000;
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-6.3-astra";
@@ -185,8 +185,6 @@ function providerError(response, result, provider) {
   return sendError(502, provider + " could not complete this request. Please try again shortly.");
 }
 
-let activeResponse;
-let activePayload;
 function sendError(status, message) {
   return { status, payload: { error: message } };
 }
