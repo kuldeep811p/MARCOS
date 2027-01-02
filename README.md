@@ -1,57 +1,58 @@
-# MARCOS — Multimodal AI Research & Creative OS
+# MARCOS — AI App Builder
 
-**MARCOS** is a browser-based AI workspace powered by Google Gemini. Visitors can use the public deployment without supplying their own API key; the Gemini key stays on the server.
+**MARCOS** turns a plain-language product idea into a real, multi-file web project. Describe what you want, review the build plan, generate the source, inspect and edit files, run a sandboxed preview, check JavaScript syntax, and export your project.
+
+MARCOS is inspired by modern AI app-builder workflows. It uses its own interface and implementation; it does not copy another product's branding or source code.
 
 [Launch the live demo](https://marcos-mocha.vercel.app/)
 
-## Features
+## What works in this version
 
-- Chat with Gemini 3.5 Flash-Lite without entering a personal API key.
-- Optional Google Search grounding for current information, with Google-provided search suggestions and source links.
-- Text prompts and supported image/PDF uploads.
-- Local conversation history with search, export, and per-chat deletion.
-- Formatted responses, editable code blocks, and browser-based code execution with Python standard input (`input()`).
-- Server-side API-key handling so the provider key is not exposed to browser JavaScript.
+- **Describe and plan:** give MARCOS a product brief and receive a build summary and feature plan.
+- **Generate a project:** create a set of HTML, CSS, JavaScript and supporting text/config files, not just a single chat response.
+- **Improve an existing project:** send a follow-up request in Improve app mode. MARCOS receives the current source and returns changed/added files.
+- **Code workspace:** browse files, inspect source and make direct edits.
+- **Live preview:** run generated static HTML/CSS/JavaScript in a sandboxed iframe.
+- **Build checks:** validate the project entry file and parse JavaScript syntax before testing the preview.
+- **Export:** download a standard ZIP archive containing the project files.
+- **Local projects:** project history is saved in the current browser's local storage.
 
-## Important usage notes
+## Supported project runtime
 
-- Web search is optional. Visitors turn it on with the **Web search** switch; it is off by default.
-- The project owner supplies the Gemini API key and is responsible for provider usage, quotas, and any applicable charges. Public access does not mean unlimited free usage.
-- MARCOS uses a hosted Gemini model; it is not a foundation model trained from scratch by this repository. Model quality and capabilities depend on the configured provider model and its available tools.
-- Conversations are stored in each visitor's browser, not in a shared account or cloud memory.
+This release is a static web-app builder. The preview supports HTML, CSS and browser JavaScript. It does **not** run arbitrary Node.js servers, install npm packages, provide a database, or deploy projects automatically. Apps that require server APIs, payments, real authentication, private data, or third-party integrations need a separately built and secured backend. MARCOS should not claim demo/local-storage functionality is production infrastructure.
+
+## AI and public access
+
+MARCOS runs its default coding model locally in the visitor's browser using WebLLM. No Gemini/OpenAI API key or paid inference account is required. The first build downloads the model (roughly gigabyte-scale; exact size depends on the model build) and requires a recent Chrome/Edge browser with WebGPU and sufficient device memory. Inference runs on the visitor's device. Performance and compatibility vary by hardware. The app does not send prompts to a hosted AI provider in local mode.
+
+The builder endpoint is `api/build.js`; the general assistant endpoint is `api/chat.js`. The browser never receives provider API keys.
+
+## Development and tests
+
+Run the automated API and frontend syntax tests with `npm test` (Node.js 20 or newer).
 
 ## Deployment
 
-This project uses Vercel's built-in Node.js Functions. The `api/chat.js` function proxies requests to Gemini.
+This repository uses Vercel's built-in Node.js Functions. `vercel.json` gives the AI endpoints up to 60 seconds per request.
 
-1. Import or connect this repository to Vercel.
-2. In **Project Settings → Environment Variables**, add:
-   - Name: `GEMINI_API_KEY`
-   - Value: your Google AI Studio Gemini API key
-   - Apply it to the Production and Preview environments you intend to use.
-3. Redeploy the project after adding the variable.
+1. Import/connect this repository to Vercel.
+2. Add `GEMINI_API_KEY` in **Project Settings → Environment Variables**.
+3. Optionally set `GEMINI_MODEL` to a model enabled for your Google AI Studio project. The current default is `gemini-3.8-flash`.
+4. Redeploy after changing environment variables.
 
-The API key must never be added to `index.html`, committed to Git, or exposed as a `NEXT_PUBLIC_*` variable. Visitors do not need to create or enter their own key.
+Optional chat provider:
+- `OPENAI_API_KEY` enables the OpenAI provider for the assistant endpoint.
+- `OPENAI_MODEL` overrides its model (default: `gpt-6.3-astra`).
 
-## Free-tier and abuse limits
+Never put provider keys in browser code or commit them to Git.
 
-MARCOS is designed so visitors do not pay or provide an API key. The project owner remains responsible for Gemini usage and any hosting charges. Availability and free usage depend on Google's current API free-tier eligibility, quotas, and policies; this project cannot promise unlimited free requests.
+## Security and limits
 
-The endpoint currently allows up to 8 requests per minute per observed IP in a best-effort in-memory limiter, limits request size, restricts the model to Gemini 3.5 Flash-Lite, and caps output length. Serverless in-memory limits are not a durable global quota. Before promoting the app widely, add persistent rate limiting and a hard spend/quota cap through an appropriate service or provider controls.
+The build endpoint validates prompt length, project payload size, allowed file extensions, file paths, file count, and per-file size. It uses a provider timeout and returns sanitized provider errors. The chat endpoint also validates request structure and applies a best-effort per-instance in-memory rate limit. That limiter is not a global quota or a spend cap. Configure provider-side budgets/quotas and add a shared persistent limiter before broad public promotion.
 
-## Run locally
+## Known limitations
 
-Because the AI endpoint is a Vercel Function, use the Vercel CLI rather than opening `index.html` directly:
-
-```bash
-npm install --global vercel
-vercel dev
-```
-
-Set `GEMINI_API_KEY` in a local `.env` file (do not commit it) or through the Vercel CLI's environment-variable workflow.
-
-## Tech stack
-
-- Frontend: HTML, CSS, vanilla JavaScript
-- Backend: Vercel Node.js Function
-- AI: Google Gemini API
+- Projects are stored in the visitor's browser and do not sync between devices.
+- The local model is smaller than hosted frontier models; complex prompts may need retries or a more capable device.\n- The preview supports static browser apps; it does not provide a server runtime or one-click deployment.
+- The preview sandbox is intended for static client-side projects. External integrations and backend features need separate configuration and security review.
+- Generated source must be reviewed and tested before production use.
